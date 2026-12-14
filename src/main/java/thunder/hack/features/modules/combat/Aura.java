@@ -235,8 +235,7 @@ public class Aura extends Module {
                 || (rotationMode.is(Mode.Interact) && (interactTicks.getValue() <= 1
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1, 0.0)).iterator().hasNext()));
     }
-
-    public void attack() {
+        public void attack() {
         int prevSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
@@ -316,7 +315,7 @@ public class Aura extends Module {
 
     public void handleKill() {
         if (target instanceof LivingEntity && (((LivingEntity) target).getHealth() <= 0 || ((LivingEntity) target).isDead()))
-            Managers.NOTIFICATION.publicity("Aura", isRu() ? "Цель успешно нейтрализована!" : "Target successfully neutralized!", 3, Notification.Type.SUCCESS);
+            Managers.NOTIFICATION.publicity("Aura", isRu() ? "Успешно нейтрализовали цель!" : "Target successfully neutralized!", 3, Notification.Type.SUCCESS);
     }
 
     private int switchMethod() {
@@ -334,7 +333,8 @@ public class Aura extends Module {
     private int getHitTicks() {
         return oldDelay.getValue().isEnabled() ? 1 + (int) (20f / random(minCPS.getValue(), maxCPS.getValue())) : (shouldRandomizeDelay() ? (int) MathUtility.random(11, 13) : attackTickLimit.getValue());
     }
-        @EventHandler
+
+    @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
         if (stealthWTapTicks > 0) {
             stealthWTapTicks--;
@@ -393,7 +393,7 @@ public class Aura extends Module {
                 minCPS.setValue(maxCPS.getValue());
 
         if (target != null && pullDown.getValue() && !mc.player.isOnGround() && (mc.player.hasStatusEffect(StatusEffects.JUMP_BOOST) || !onlyJumpBoost.getValue()))
-            mc.player.addVelocity(0f, -Math.min(pullValue.getValue(), 4f) / 2000f, 0f);
+            mc.player.addVelocity(0f, -Math.min(pullValue.getValue(), 3.5f) / 2200f, 0f);
     }
 
     @EventHandler
@@ -427,8 +427,7 @@ public class Aura extends Module {
         rotationPitch = mc.player.getPitch();
         delayTimer.reset();
     }
-
-    private boolean autoCrit() {
+        private boolean autoCrit() {
         boolean reasonForSkipCrit =
                 !smartCrit.getValue().isEnabled()
                         || mc.player.getAbilities().flying
@@ -500,7 +499,7 @@ public class Aura extends Module {
             mc.player.resetLastAttackedTicks();
         }
 
-        hitTicks = Math.min(getHitTicks(), 8);
+        hitTicks = Math.min(getHitTicks(), 7);
         return false;
     }
 
@@ -562,20 +561,20 @@ public class Aura extends Module {
         pitchAcceleration = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange() + aimRange.getValue(), getRange() + aimRange.getValue(), rayTrace.getValue())
                 ? aimedPitchStep.getValue() : pitchAcceleration < maxPitchStep.getValue() ? pitchAcceleration * pitchAccelerate.getValue() : maxPitchStep.getValue();
 
-        float wallOffset = (wallsBypass.is(WallsBypass.V2) && !ready && !mc.player.canSee(target)) ? 7.5f : 0f;
+        float wallOffset = (wallsBypass.is(WallsBypass.V2) && !ready && !mc.player.canSee(target)) ? 6.0f : 0f;
         float delta_yaw = wrapDegrees((float) wrapDegrees(Math.toDegrees(Math.atan2(targetVec.z - mc.player.getZ(), (targetVec.x - mc.player.getX()))) - 90) - rotationYaw) + wallOffset;
         float delta_pitch = ((float) (-Math.toDegrees(Math.atan2(targetVec.y - (mc.player.getPos().y + mc.player.getEyeHeight(mc.player.getPose())), Math.sqrt(Math.pow((targetVec.x - mc.player.getX()), 2) + Math.pow(targetVec.z - mc.player.getZ(), 2))))) - rotationPitch);
 
-        float yawStep = rotationMode.getValue() != Mode.Track ? 42f : random(Math.min(minYawStep.getValue(), 45), Math.min(maxYawStep.getValue(), 55));
-        float pitchStep = rotationMode.getValue() != Mode.Track ? 24f : Managers.PLAYER.ticksElytraFlying > 5 ? 45f : (Math.min(pitchAcceleration, 12f) + random(-0.8f, 0.8f));
+        float yawStep = rotationMode.getValue() != Mode.Track ? 40f : random(Math.min(minYawStep.getValue(), 45), Math.min(maxYawStep.getValue(), 55));
+        float pitchStep = rotationMode.getValue() != Mode.Track ? 22f : Managers.PLAYER.ticksElytraFlying > 5 ? 40f : (Math.min(pitchAcceleration, 12f) + random(-0.6f, 0.6f));
 
         if (ready)
             switch (accelerateOnHit.getValue()) {
-                case Yaw -> yawStep = Math.max(yawStep, 52f);
-                case Pitch -> pitchStep = Math.max(pitchStep, 22f);
+                case Yaw -> yawStep = Math.max(yawStep, 50f);
+                case Pitch -> pitchStep = Math.max(pitchStep, 20f);
                 case Both -> {
-                    yawStep = Math.max(yawStep, 52f);
-                    pitchStep = Math.max(pitchStep, 22f);
+                    yawStep = Math.max(yawStep, 50f);
+                    pitchStep = Math.max(pitchStep, 20f);
                 }
             }
 
@@ -914,4 +913,4 @@ public class Aura extends Module {
     public enum WallsBypass {
         Off, V1, V2
     }
-    }
+}
