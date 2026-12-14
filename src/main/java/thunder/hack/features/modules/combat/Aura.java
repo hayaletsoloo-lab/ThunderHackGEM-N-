@@ -237,30 +237,29 @@ public class Aura extends Module {
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1, 0.0)).iterator().hasNext()));
     }
 
-    public void attack() {
+        public void attack() {
         int prevSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
         triggerStealthWTap();
-        hitTicks = getHitTicks();
+        hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
         if (prevSlot != -1)
             InventoryUtility.switchTo(prevSlot);
     }
 
-    // Paket yollamadan, normal oyuncu gibi cok hafif mikro W-Tap dokunusu
+    // Dahili, ayarsiz, paket gondermeyen ve daha legit/hafif mikro W-Tap
     private void triggerStealthWTap() {
         if (mc.player == null || target == null)
             return;
         if (!mc.player.isOnGround() || !mc.player.isSprinting() || mc.player.isSneaking())
             return;
-        if (mc.player.squaredDistanceTo(target) > 6.8)
+        if (mc.player.squaredDistanceTo(target) > 6.2)
             return;
-        if (random(0f, 1f) > 0.35f)
+        if (random(0f, 1f) > 0.22f)
             return;
 
         stealthWTapTicks = 1;
         stealthWTapEngaged = true;
-        mc.player.setSprinting(false);
     }
 
     private boolean @NotNull [] preAttack() {
@@ -268,25 +267,21 @@ public class Aura extends Module {
         if (blocking && unpressShield.getValue())
             sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.RELEASE_USE_ITEM, BlockPos.ORIGIN, Direction.DOWN));
 
-        // Sprint reset kapaliysa (dropSprint false) kesinlikle sprint/STOP_SPRINTING paketi yollanmaz
         boolean sprint = dropSprint.getValue() && Core.serverSprint;
         if (sprint)
             disableSprint();
-
-        if (rotationMode.is(Mode.Grim))
-            sendPacket(new PlayerMoveC2SPacket.Full(mc.player.getX(), mc.player.getY(), mc.player.getZ(), rotationYaw, rotationPitch, mc.player.isOnGround()));
 
         return new boolean[]{blocking, sprint};
     }
 
     public void postAttack(boolean block, boolean sprint) {
-        // Sprint reset kapaliysa returnSprint de paket yollamaz
         if (sprint && dropSprint.getValue() && returnSprint.getValue())
             enableSprint();
 
         if (block && unpressShield.getValue())
             sendSequencedPacket(id -> new PlayerInteractItemC2SPacket(Hand.OFF_HAND, id, rotationYaw, rotationPitch));
-
+    }
+    
         if (rotationMode.is(Mode.Grim))
             sendPacket(new PlayerMoveC2SPacket.Full(mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYaw(), mc.player.getPitch(), mc.player.isOnGround()));
     }
@@ -345,17 +340,14 @@ public class Aura extends Module {
     private int getHitTicks() {
         return oldDelay.getValue().isEnabled() ? 1 + (int) (20f / random(minCPS.getValue(), maxCPS.getValue())) : (shouldRandomizeDelay() ? (int) MathUtility.random(11, 13) : attackTickLimit.getValue());
     }
-        @EventHandler
+            @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
         if (stealthWTapTicks > 0) {
             stealthWTapTicks--;
             if (stealthWTapEngaged && mc.player.input.movementForward > 0) {
-                mc.player.input.movementForward *= 0.96f;
+                mc.player.input.movementForward *= 0.98f;
             }
             if (stealthWTapTicks == 0) {
-                if (stealthWTapEngaged && mc.options.forwardKey.isPressed() && mc.player.input.movementForward > 0 && !mc.player.isSneaking()) {
-                    mc.player.setSprinting(true);
-                }
                 stealthWTapEngaged = false;
             }
         }
@@ -379,7 +371,8 @@ public class Aura extends Module {
         resolvePlayers();
         auraLogic();
         restorePlayers();
-        hitTicks--;
+        if (hitTicks > 0)
+            hitTicks--;
     }
 
     @EventHandler
@@ -405,9 +398,9 @@ public class Aura extends Module {
             if (minCPS.getValue() > maxCPS.getValue())
                 minCPS.setValue(maxCPS.getValue());
 
-        if (target != null && pullDown.getValue() && (mc.player.hasStatusEffect(StatusEffects.JUMP_BOOST) || !onlyJumpBoost.getValue()))
-            mc.player.addVelocity(0f, -pullValue.getValue() / 1000f, 0f);
-    }
+        if (target != null && pullDown.getValue() && !mc.player.isOnGround() && (mc.player.hasStatusEffect(StatusEffects.JUMP_BOOST) || !onlyJumpBoost.getValue()))
+            mc.player.addVelocity(0f, -Math.min(pullValue.getValue(), 4f) / 2000f, 0f);
+}
 
     @EventHandler
     public void onPacketSend(PacketEvent.@NotNull Send e) {
@@ -483,6 +476,7 @@ public class Aura extends Module {
     }
 
     private boolean shieldBreaker(boolean instant) {
+        private boolean shieldBreaker(boolean instant) {
         int axeSlot = InventoryUtility.getAxe().slot();
         if (axeSlot == -1) return false;
         if (!shieldBreaker.getValue()) return false;
@@ -513,8 +507,8 @@ public class Aura extends Module {
             mc.player.resetLastAttackedTicks();
         }
 
-        hitTicks = getHitTicks();
-        return true;
+        hitTicks = Math.min(getHitTicks(), 8);
+        return false;
     }
 
     private void swingHand() {
