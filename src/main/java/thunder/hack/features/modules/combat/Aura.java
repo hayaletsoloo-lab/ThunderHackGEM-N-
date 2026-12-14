@@ -581,8 +581,8 @@ public class Aura extends Module {
 
         float wallOffset = (wallsBypass.is(WallsBypass.V2) && !ready && !mc.player.canSee(target)) ? 6.0f : 0f;
         float delta_yaw = MathHelper.wrapDegrees((float) MathHelper.wrapDegrees(Math.toDegrees(Math.atan2(targetVec.z - mc.player.getZ(), targetVec.x - mc.player.getX())) - 90.0) - rotationYaw) + wallOffset;
-        float delta_pitch = ((float) (-Math.toDegrees(Math.atan2(targetVec.y - (mc.player.getPos().y + mc.player.getEyeHeight(mc.player.getPose())), Math.sqrt(Math.pow(targetVec.x - mc.player.getX(), 2.0) + Math.pow(targetVec.z - mc.player.getZ(), 2.0)))))) - rotationPitch);
-
+        float delta_pitch = (float) (-Math.toDegrees(Math.atan2(targetVec.y - (mc.player.getPos().y + mc.player.getEyeHeight(mc.player.getPose())), Math.sqrt(Math.pow(targetVec.x - mc.player.getX(), 2.0) + Math.pow(targetVec.z - mc.player.getZ(), 2.0))))) - rotationPitch;
+        
         float yawStep = rotationMode.getValue() != Mode.Track ? 40f : MathUtility.random(Math.min(minYawStep.getValue(), 45), Math.min(maxYawStep.getValue(), 55));
         float pitchStep = rotationMode.getValue() != Mode.Track ? 22f : Managers.PLAYER.ticksElytraFlying > 5 ? 40f : (Math.min(pitchAcceleration, 12f) + MathUtility.random(-0.6f, 0.6f));
 
