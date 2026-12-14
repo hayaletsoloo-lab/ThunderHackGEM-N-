@@ -17,7 +17,6 @@ import java.io.*;
 import static thunder.hack.features.modules.client.ClientSettings.isRu;
 
 public final class RPC extends Module {
-    private static final DiscordRPC rpc = DiscordRPC.INSTANCE;
     public static Setting<Mode> mode = new Setting<>("Picture", Mode.Recode);
     public static Setting<Boolean> showIP = new Setting<>("ShowIP", true);
     public static Setting<sMode> smode = new Setting<>("StateMode", sMode.Stats);
@@ -25,7 +24,7 @@ public final class RPC extends Module {
     public static Setting<Boolean> nickname = new Setting<>("Nickname", true);
     public static DiscordRichPresence presence = new DiscordRichPresence();
     public static boolean started;
-    private static volatile boolean rpcBroken = false;
+    private static volatile boolean rpcDisabledByNative = false;
     static String String1 = "none";
     private final Timer timer_delay = new Timer();
     private static Thread thread;
@@ -38,7 +37,16 @@ public final class RPC extends Module {
         super("DiscordRPC", Category.CLIENT);
     }
 
-    public static void readFile() {
+    private static DiscordRPC getRpcInstance() {
+        if (rpcDisabledByNative) return null;
+        try {
+            return DiscordRPC.INSTANCE;
+        } catch (Throwable t) {
+            rpcDisabledByNative = true;
+            return null;
+        }
+    }
+        public static void readFile() {
         try {
             File file = new File("ThunderHackRecode/misc/RPC.txt");
             if (file.exists()) {
@@ -78,7 +86,8 @@ public final class RPC extends Module {
         }
         thread = null;
         try {
-            if (!rpcBroken) {
+            DiscordRPC rpc = getRpcInstance();
+            if (rpc != null) {
                 rpc.Discord_Shutdown();
             }
         } catch (Throwable ignored) {
@@ -91,7 +100,10 @@ public final class RPC extends Module {
     }
 
     public void startRpc() {
-        if (isDisabled() || started || rpcBroken || mc == null) return;
+        if (isDisabled() || started || rpcDisabledByNative || mc == null) return;
+
+        DiscordRPC rpc = getRpcInstance();
+        if (rpc == null) return;
 
         try {
             started = true;
@@ -102,16 +114,19 @@ public final class RPC extends Module {
             rpc.Discord_UpdatePresence(presence);
 
             thread = new Thread(() -> {
-                while (!Thread.currentThread().isInterrupted() && !isDisabled() && !rpcBroken) {
+                while (!Thread.currentThread().isInterrupted() && !isDisabled() && !rpcDisabledByNative) {
                     try {
-                        rpc.Discord_RunCallbacks();
+                        DiscordRPC activeRpc = getRpcInstance();
+                        if (activeRpc == null) break;
+
+                        activeRpc.Discord_RunCallbacks();
                         presence.details = getDetails();
 
                         switch (smode.getValue()) {
                             case Stats ->
                                     presence.state = "Hacks: " + Managers.MODULE.getEnabledModules().size() + " / " + Managers.MODULE.modules.size();
                             case Custom -> presence.state = state.getValue();
-                            case Version -> presence.state = "v" + ThunderHack.VERSION + " for mc 1.20.1";
+                            case Version -> presence.state = "v" + ThunderHack.VERSION + " for mc 1.21.1";
                         }
 
                         if (nickname.getValue() && mc.getSession() != null && mc.getSession().getUsername() != null) {
@@ -143,9 +158,9 @@ public final class RPC extends Module {
                             }
                         }
 
-                        rpc.Discord_UpdatePresence(presence);
+                        activeRpc.Discord_UpdatePresence(presence);
                     } catch (Throwable t) {
-                        rpcBroken = true;
+                        rpcDisabledByNative = true;
                         started = false;
                         break;
                     }
@@ -161,7 +176,7 @@ public final class RPC extends Module {
             thread.setDaemon(true);
             thread.start();
         } catch (Throwable t) {
-            rpcBroken = true;
+            rpcDisabledByNative = true;
             started = false;
         }
     }
