@@ -79,6 +79,7 @@ public class ModuleManager implements IManager {
     public static HitParticles hitParticles = new HitParticles();
     public static ElytraTarget elytraTarget = new ElytraTarget();
     public static ElytraRecast elytraRecast = new ElytraRecast();
+    public static ElytraHelper elytraHelper = new ElytraHelper();
     public static EbatteSratte ebatteSratte = new EbatteSratte();
     public static ChestStealer chestStealer = new ChestStealer();
     public static AutoTpAccept autoTpAccept = new AutoTpAccept();
@@ -274,7 +275,8 @@ public class ModuleManager implements IManager {
             }
         }
     }
-        public Module get(String name) {
+
+    public Module get(String name) {
         for (Module module : modules) {
             if (!module.getName().equalsIgnoreCase(name)) continue;
             return module;
