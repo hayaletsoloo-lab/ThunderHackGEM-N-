@@ -191,7 +191,11 @@ public class Aura extends Module {
             calcRotations(autoCrit());
             readyForAttack = (lookingAtHitbox || skipRayTraceCheck());
         }
-        if (readyForAttack) {
+                boolean cooldownReady = oldDelay.getValue().isEnabled()
+                ? hitTicks <= 0
+                : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
+
+        if (readyForAttack && cooldownReady) {
             if (shieldBreaker(false)) {
                 return;
             }
@@ -201,7 +205,7 @@ public class Aura extends Module {
             }
             postAttack(playerState[0], playerState[1]);
         }
-    }
+    }   
 
     private boolean haveWeapon() {
         Item handItem = mc.player.getMainHandStack().getItem();
