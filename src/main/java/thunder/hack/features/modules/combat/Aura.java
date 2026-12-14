@@ -295,7 +295,7 @@ public class Aura extends Module {
         if (!dropSprint.getValue()) return;
         mc.player.setSprinting(false);
         mc.options.sprintKey.setPressed(false);
-        if (((ILivingEntity) mc.player).getLastSprinting() || Core.serverSprint) {
+                if (Core.serverSprint || mc.player.isSprinting()) {              
             sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.STOP_SPRINTING));
         }
     }
@@ -498,7 +498,7 @@ public class Aura extends Module {
             mc.interactionManager.attackEntity(mc.player, target);
             swingHand();
             mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, axeSlot, originalSlot, SlotActionType.SWAP, mc.player);
-            ((ILivingEntity) mc.player).setLastAttackedTicks(0);
+            mc.player.resetLastAttackedTicks();
         } else {
             if (axeSlot != originalSlot) {
                 mc.player.getInventory().selectedSlot = axeSlot;
@@ -510,7 +510,7 @@ public class Aura extends Module {
                 mc.player.getInventory().selectedSlot = originalSlot;
                 sendPacket(new UpdateSelectedSlotC2SPacket(originalSlot));
             }
-            ((ILivingEntity) mc.player).setLastAttackedTicks(0);
+            mc.player.resetLastAttackedTicks();
         }
 
         hitTicks = getHitTicks();
