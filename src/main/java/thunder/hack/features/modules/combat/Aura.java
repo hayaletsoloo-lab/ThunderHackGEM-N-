@@ -45,7 +45,7 @@ import thunder.hack.injection.accesors.ILivingEntity;
 import thunder.hack.setting.Setting;
 import thunder.hack.setting.impl.BooleanSettingGroup;
 import thunder.hack.setting.impl.SettingGroup;
-
+import baritone.api.BaritoneAPI;
 import thunder.hack.utility.Timer;
 import thunder.hack.utility.interfaces.IOtherClientPlayerEntity;
 import thunder.hack.utility.math.MathUtility;
@@ -354,10 +354,10 @@ public class Aura extends Module {
         if (pauseBaritone.getValue() && ThunderHack.baritone) {
             boolean isTargeted = target != null;
             if (isTargeted && !wasTargeted) {
-                BaritoneUtility.executeInternal("pause");
+                BaritoneAPI.getProvider().getPrimaryBaritone().getCommandManager().execute("pause");
                 wasTargeted = true;
             } else if (!isTargeted && wasTargeted) {
-                BaritoneUtility.executeInternal("resume");
+                BaritoneAPI.getProvider().getPrimaryBaritone().getCommandManager().execute("resume");
                 wasTargeted = false;
             }
         }
