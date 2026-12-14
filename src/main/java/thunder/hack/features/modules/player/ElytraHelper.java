@@ -5,6 +5,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.c2s.play.CloseHandledScreenC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
 import thunder.hack.core.Managers;
@@ -33,6 +34,7 @@ public class ElytraHelper extends Module {
     private final Timer returnTimer = new Timer();
     private int returnSlot = -1;
     private int returnInvSlot = -1;
+    public static boolean swapping = false;
 
     public ElytraHelper() {
         super("ElytraHelper", Category.PLAYER);
@@ -89,21 +91,50 @@ public class ElytraHelper extends Module {
             return;
         }
         if (fireWorkMode.getValue() == FireWorkMode.Legit) {
-            int currentSlot = mc.player.getInventory().selectedSlot;
+            int previousSlot = mc.player.getInventory().selectedSlot;
             int fireworkSlot = fireWorkResult.slot();
-            if (fireworkSlot == currentSlot + 36) {
-                mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
-                if (swing.getValue()) {
-                    mc.player.swingHand(Hand.MAIN_HAND);
+            swapping = true;
+
+            try {
+                if (fireworkSlot == previousSlot + 36) {
+                    mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
+                    if (swing.getValue()) {
+                        mc.player.swingHand(Hand.MAIN_HAND);
+                    }
+                } else {
+                    mc.interactionManager.clickSlot(
+                            mc.player.currentScreenHandler.syncId,
+                            fireworkSlot,
+                            previousSlot,
+                            SlotActionType.SWAP,
+                            mc.player
+                    );
+                    sendPacket(new CloseHandledScreenC2SPacket(mc.player.currentScreenHandler.syncId));
+                    InteractionUtility.sendSequencedPacket(id ->
+                            new PlayerInteractItemC2SPacket(Hand.MAIN_HAND, id, mc.player.getYaw(), mc.player.getPitch())
+                    );
+                    if (swing.getValue()) {
+                        mc.player.swingHand(Hand.MAIN_HAND);
+                    }
+                    mc.interactionManager.clickSlot(
+                            mc.player.currentScreenHandler.syncId,
+                            fireworkSlot,
+                            previousSlot,
+                            SlotActionType.SWAP,
+                            mc.player
+                    );
+                    sendPacket(new CloseHandledScreenC2SPacket(mc.player.currentScreenHandler.syncId));
                 }
-                return;
+
+                if (mc.player.getInventory().selectedSlot != previousSlot) {
+                    mc.player.getInventory().selectedSlot = previousSlot;
+                    if (mc.getNetworkHandler() != null) {
+                        mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(previousSlot));
+                    }
+                }
+            } finally {
+                swapping = false;
             }
-            mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, fireworkSlot, currentSlot, SlotActionType.SWAP, mc.player);
-            InteractionUtility.sendSequencedPacket(id -> new PlayerInteractItemC2SPacket(Hand.MAIN_HAND, id, mc.player.getYaw(), mc.player.getPitch()));
-            if (swing.getValue()) {
-                mc.player.swingHand(Hand.MAIN_HAND);
-            }
-            mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, fireworkSlot, currentSlot, SlotActionType.SWAP, mc.player);
             return;
         }
 
