@@ -66,9 +66,9 @@ import static thunder.hack.utility.math.MathUtility.random;
 public class Aura extends Module {
     public final Setting<Float> attackRange = new Setting<>("Range", 3.1f, 1f, 6.0f);
     public final Setting<Float> wallRange = new Setting<>("ThroughWallsRange", 3.1f, 0f, 6.0f);
-    public final Setting<Boolean> elytra = new Setting<>("ElytraOverride",false);
+    public final Setting<Boolean> elytra = new Setting<>("ElytraOverride", false);
     public final Setting<Float> elytraAttackRange = new Setting<>("ElytraRange", 3.1f, 1f, 6.0f, v -> elytra.getValue());
-    public final Setting<Float> elytraWallRange = new Setting<>("ElytraThroughWallsRange", 3.1f, 0f, 6.0f,v -> elytra.getValue());
+    public final Setting<Float> elytraWallRange = new Setting<>("ElytraThroughWallsRange", 3.1f, 0f, 6.0f, v -> elytra.getValue());
     public final Setting<WallsBypass> wallsBypass = new Setting<>("WallsBypass", WallsBypass.Off, v -> getWallRange() > 0);
     public final Setting<Integer> fov = new Setting<>("FOV", 180, 1, 180);
     public final Setting<Mode> rotationMode = new Setting<>("RotationMode", Mode.Track);
@@ -128,7 +128,6 @@ public class Aura extends Module {
     public final Setting<Integer> attackTickLimit = new Setting<>("AttackTickLimit", 11, 0, 20).addToGroup(advanced);
     public final Setting<Float> critFallDistance = new Setting<>("CritFallDistance", 0f, 0f, 1f).addToGroup(advanced);
 
-
     /*   TARGETS   */
     public final Setting<SettingGroup> targets = new Setting<>("Targets", new SettingGroup(false, 0));
     public final Setting<Boolean> Players = new Setting<>("Players", true).addToGroup(targets);
@@ -159,6 +158,10 @@ public class Aura extends Module {
     private int trackticks;
     private boolean lookingAtHitbox;
 
+    // Dahili, ayarsiz ve paket gondermeyen mikro W-Tap durumu (Polar + MLS uyumlu)
+    private int stealthWTapTicks = 0;
+    private boolean stealthWTapEngaged = false;
+
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
 
@@ -169,10 +172,11 @@ public class Aura extends Module {
         super("Aura", Category.COMBAT);
     }
 
-    private float getRange(){
+    private float getRange() {
         return elytra.getValue() && mc.player.isFallFlying() ? elytraAttackRange.getValue() : attackRange.getValue();
     }
-    private float getWallRange(){
+
+    private float getWallRange() {
         return elytra.getValue() && mc.player != null && mc.player.isFallFlying() ? elytraWallRange.getValue() : wallRange.getValue();
     }
 
@@ -234,15 +238,29 @@ public class Aura extends Module {
     }
 
     public void attack() {
-        Criticals.cancelCrit = true;
-        ModuleManager.criticals.doCrit();
         int prevSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
-        Criticals.cancelCrit = false;
         swingHand();
+        triggerStealthWTap();
         hitTicks = getHitTicks();
         if (prevSlot != -1)
             InventoryUtility.switchTo(prevSlot);
+    }
+
+    // Paket yollamadan, normal oyuncu gibi cok hafif mikro W-Tap dokunusu
+    private void triggerStealthWTap() {
+        if (mc.player == null || target == null)
+            return;
+        if (!mc.player.isOnGround() || !mc.player.isSprinting() || mc.player.isSneaking())
+            return;
+        if (mc.player.squaredDistanceTo(target) > 6.8)
+            return;
+        if (random(0f, 1f) > 0.35f)
+            return;
+
+        stealthWTapTicks = 1;
+        stealthWTapEngaged = true;
+        mc.player.setSprinting(false);
     }
 
     private boolean @NotNull [] preAttack() {
@@ -250,8 +268,9 @@ public class Aura extends Module {
         if (blocking && unpressShield.getValue())
             sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.RELEASE_USE_ITEM, BlockPos.ORIGIN, Direction.DOWN));
 
-        boolean sprint = Core.serverSprint;
-        if (sprint && dropSprint.getValue())
+        // Sprint reset kapaliysa (dropSprint false) kesinlikle sprint/STOP_SPRINTING paketi yollanmaz
+        boolean sprint = dropSprint.getValue() && Core.serverSprint;
+        if (sprint)
             disableSprint();
 
         if (rotationMode.is(Mode.Grim))
@@ -261,7 +280,8 @@ public class Aura extends Module {
     }
 
     public void postAttack(boolean block, boolean sprint) {
-        if (sprint && returnSprint.getValue() && dropSprint.getValue())
+        // Sprint reset kapaliysa returnSprint de paket yollamaz
+        if (sprint && dropSprint.getValue() && returnSprint.getValue())
             enableSprint();
 
         if (block && unpressShield.getValue())
@@ -272,15 +292,23 @@ public class Aura extends Module {
     }
 
     private void disableSprint() {
+        if (!dropSprint.getValue()) return;
         mc.player.setSprinting(false);
         mc.options.sprintKey.setPressed(false);
-        sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.STOP_SPRINTING));
+        if (((ILivingEntity) mc.player).getLastSprinting() || Core.serverSprint) {
+            sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.STOP_SPRINTING));
+        }
     }
 
     private void enableSprint() {
+        if (!dropSprint.getValue() || !returnSprint.getValue()) return;
+        if (mc.player.input.movementForward <= 0 || mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.isSneaking())
+            return;
         mc.player.setSprinting(true);
         mc.options.sprintKey.setPressed(true);
-        sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.START_SPRINTING));
+        if (!Core.serverSprint) {
+            sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.START_SPRINTING));
+        }
     }
 
     public void resolvePlayers() {
@@ -317,15 +345,27 @@ public class Aura extends Module {
     private int getHitTicks() {
         return oldDelay.getValue().isEnabled() ? 1 + (int) (20f / random(minCPS.getValue(), maxCPS.getValue())) : (shouldRandomizeDelay() ? (int) MathUtility.random(11, 13) : attackTickLimit.getValue());
     }
-
-    @EventHandler
+        @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
+        if (stealthWTapTicks > 0) {
+            stealthWTapTicks--;
+            if (stealthWTapEngaged && mc.player.input.movementForward > 0) {
+                mc.player.input.movementForward *= 0.96f;
+            }
+            if (stealthWTapTicks == 0) {
+                if (stealthWTapEngaged && mc.options.forwardKey.isPressed() && mc.player.input.movementForward > 0 && !mc.player.isSneaking()) {
+                    mc.player.setSprinting(true);
+                }
+                stealthWTapEngaged = false;
+            }
+        }
+
         if (!pauseTimer.passedMs(1000))
             return;
 
         if (mc.player.isUsingItem() && pauseWhileEating.getValue())
             return;
-        if(pauseBaritone.getValue() && ThunderHack.baritone){
+        if (pauseBaritone.getValue() && ThunderHack.baritone) {
             boolean isTargeted = (target != null);
             if (isTargeted && !wasTargeted) {
                 BaritoneAPI.getProvider().getPrimaryBaritone().getCommandManager().execute("pause");
@@ -386,18 +426,14 @@ public class Aura extends Module {
 
         if (e.getPacket() instanceof EntityStatusS2CPacket pac && pac.getStatus() == 3 && pac.getEntity(mc.world) == mc.player && deathDisable.getValue())
             disable(isRu() ? "Отключаю из-за смерти!" : "Disabling due to death!");
-
-        /*
-        if (resolver.is(Resolver.BackTrack) && e.getPacket() instanceof CommonPingS2CPacket ping && target != null) {
-            Managers.ASYNC.run(() -> mc.executeSync(() -> ping.apply(mc.getNetworkHandler())), backTicks.getValue() * 25L);
-            e.cancel();
-        }*/
     }
 
     @Override
     public void onEnable() {
         target = null;
         lookingAtHitbox = false;
+        stealthWTapTicks = 0;
+        stealthWTapEngaged = false;
         rotationPoint = Vec3d.ZERO;
         rotationMotion = Vec3d.ZERO;
         rotationYaw = mc.player.getYaw();
@@ -438,7 +474,6 @@ public class Aura extends Module {
         if (!mc.options.jumpKey.isPressed() && isAboveWater())
             return true;
 
-        // я хз почему оно не критует когда фд больше 1.14
         if (mc.player.fallDistance > 1 && mc.player.fallDistance < 1.14)
             return false;
 
@@ -447,29 +482,38 @@ public class Aura extends Module {
         return true;
     }
 
-    private boolean shieldBreaker(boolean instant) { //todo - Actual value of parameter 'instant' is always 'false'
+    private boolean shieldBreaker(boolean instant) {
         int axeSlot = InventoryUtility.getAxe().slot();
         if (axeSlot == -1) return false;
         if (!shieldBreaker.getValue()) return false;
-        if (!(target instanceof PlayerEntity)) return false;
-        if (!((PlayerEntity) target).isUsingItem() && !instant) return false;
-        if (((PlayerEntity) target).getOffHandStack().getItem() != Items.SHIELD && ((PlayerEntity) target).getMainHandStack().getItem() != Items.SHIELD)
+        if (!(target instanceof PlayerEntity pl)) return false;
+        if (!pl.isUsingItem() && !instant) return false;
+        if (pl.getOffHandStack().getItem() != Items.SHIELD && pl.getMainHandStack().getItem() != Items.SHIELD)
             return false;
 
+        int originalSlot = mc.player.getInventory().selectedSlot;
+
         if (axeSlot >= 9) {
-            mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, axeSlot, mc.player.getInventory().selectedSlot, SlotActionType.SWAP, mc.player);
-            sendPacket(new CloseHandledScreenC2SPacket(mc.player.currentScreenHandler.syncId));
+            mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, axeSlot, originalSlot, SlotActionType.SWAP, mc.player);
             mc.interactionManager.attackEntity(mc.player, target);
             swingHand();
-            mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, axeSlot, mc.player.getInventory().selectedSlot, SlotActionType.SWAP, mc.player);
-            sendPacket(new CloseHandledScreenC2SPacket(mc.player.currentScreenHandler.syncId));
+            mc.interactionManager.clickSlot(mc.player.currentScreenHandler.syncId, axeSlot, originalSlot, SlotActionType.SWAP, mc.player);
+            ((ILivingEntity) mc.player).setLastAttackedTicks(0);
         } else {
-            sendPacket(new UpdateSelectedSlotC2SPacket(axeSlot));
+            if (axeSlot != originalSlot) {
+                mc.player.getInventory().selectedSlot = axeSlot;
+                sendPacket(new UpdateSelectedSlotC2SPacket(axeSlot));
+            }
             mc.interactionManager.attackEntity(mc.player, target);
             swingHand();
-            sendPacket(new UpdateSelectedSlotC2SPacket(mc.player.getInventory().selectedSlot));
+            if (axeSlot != originalSlot) {
+                mc.player.getInventory().selectedSlot = originalSlot;
+                sendPacket(new UpdateSelectedSlotC2SPacket(originalSlot));
+            }
+            ((ILivingEntity) mc.player).setLastAttackedTicks(0);
         }
-        hitTicks = 10;
+
+        hitTicks = getHitTicks();
         return true;
     }
 
@@ -520,7 +564,6 @@ public class Aura extends Module {
         if (target == null)
             return;
 
-
         Vec3d targetVec;
 
         if (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled()) targetVec = target.getEyePos();
@@ -532,36 +575,33 @@ public class Aura extends Module {
         pitchAcceleration = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange() + aimRange.getValue(), getRange() + aimRange.getValue(), rayTrace.getValue())
                 ? aimedPitchStep.getValue() : pitchAcceleration < maxPitchStep.getValue() ? pitchAcceleration * pitchAccelerate.getValue() : maxPitchStep.getValue();
 
-        float delta_yaw = wrapDegrees((float) wrapDegrees(Math.toDegrees(Math.atan2(targetVec.z - mc.player.getZ(), (targetVec.x - mc.player.getX()))) - 90) - rotationYaw) + (wallsBypass.is(WallsBypass.V2) && !ready && !mc.player.canSee(target) ? 20 : 0);
+        float wallOffset = (wallsBypass.is(WallsBypass.V2) && !ready && !mc.player.canSee(target)) ? 7.5f : 0f;
+        float delta_yaw = wrapDegrees((float) wrapDegrees(Math.toDegrees(Math.atan2(targetVec.z - mc.player.getZ(), (targetVec.x - mc.player.getX()))) - 90) - rotationYaw) + wallOffset;
         float delta_pitch = ((float) (-Math.toDegrees(Math.atan2(targetVec.y - (mc.player.getPos().y + mc.player.getEyeHeight(mc.player.getPose())), Math.sqrt(Math.pow((targetVec.x - mc.player.getX()), 2) + Math.pow(targetVec.z - mc.player.getZ(), 2))))) - rotationPitch);
 
-        float yawStep = rotationMode.getValue() != Mode.Track ? 360f : random(minYawStep.getValue(), maxYawStep.getValue());
-        float pitchStep = rotationMode.getValue() != Mode.Track ? 180f : Managers.PLAYER.ticksElytraFlying > 5 ? 180 : (pitchAcceleration + random(-1f, 1f));
+        float yawStep = rotationMode.getValue() != Mode.Track ? 42f : random(Math.min(minYawStep.getValue(), 45), Math.min(maxYawStep.getValue(), 55));
+        float pitchStep = rotationMode.getValue() != Mode.Track ? 24f : Managers.PLAYER.ticksElytraFlying > 5 ? 45f : (Math.min(pitchAcceleration, 12f) + random(-0.8f, 0.8f));
 
         if (ready)
             switch (accelerateOnHit.getValue()) {
-                case Yaw -> yawStep = 180f;
-                case Pitch -> pitchStep = 90f;
+                case Yaw -> yawStep = Math.max(yawStep, 52f);
+                case Pitch -> pitchStep = Math.max(pitchStep, 22f);
                 case Both -> {
-                    yawStep = 180f;
-                    pitchStep = 90f;
+                    yawStep = Math.max(yawStep, 52f);
+                    pitchStep = Math.max(pitchStep, 22f);
                 }
             }
 
-        if (delta_yaw > 180)
-            delta_yaw = delta_yaw - 180;
-
-        float deltaYaw = MathHelper.clamp(MathHelper.abs(delta_yaw), -yawStep, yawStep);
-
+        float deltaYaw = MathHelper.clamp(delta_yaw, -yawStep, yawStep);
         float deltaPitch = MathHelper.clamp(delta_pitch, -pitchStep, pitchStep);
 
-        float newYaw = rotationYaw + (delta_yaw > 0 ? deltaYaw : -deltaYaw);
+        float newYaw = wrapDegrees(rotationYaw + deltaYaw);
         float newPitch = MathHelper.clamp(rotationPitch + deltaPitch, -90.0F, 90.0F);
 
         double gcdFix = (Math.pow(mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2, 3.0)) * 1.2;
 
         if (trackticks > 0 || rotationMode.getValue() == Mode.Track) {
-            rotationYaw = (float) (newYaw - (newYaw - rotationYaw) % gcdFix);
+            rotationYaw = (float) (newYaw - wrapDegrees(newYaw - rotationYaw) % gcdFix);
             rotationPitch = (float) (newPitch - (newPitch - rotationPitch) % gcdFix);
         } else {
             rotationYaw = mc.player.getYaw();
@@ -596,6 +636,8 @@ public class Aura extends Module {
     @Override
     public void onDisable() {
         target = null;
+        stealthWTapTicks = 0;
+        stealthWTapEngaged = false;
     }
 
     public float getSquaredRotateDistance() {
@@ -609,94 +651,68 @@ public class Aura extends Module {
         return dst * dst;
     }
 
-    /*
-     * Эта хуеверть основанна на приципе "DVD Logo"
-     * У нас есть точка и "коробка" (хитбокс цели)
-     * Точка летает внутри коробки и отталкивается от стенок с рандомной скоростью и легким джиттером
-     * Также выбирает лучшую дистанцию для удара, то есть считает не от центра до центра, а от наших глаз до достигаемых точек хитбокса цели
-     * Со стороны не сильно заметно что ты играешь с киллкой, в отличие от аур семейства Wexside
-     */
-
     public Vec3d getLegitLook(Entity target) {
-
         float minMotionXZ = 0.003f;
-        float maxMotionXZ = 0.03f;
+        float maxMotionXZ = 0.025f;
 
         float minMotionY = 0.001f;
-        float maxMotionY = 0.03f;
+        float maxMotionY = 0.025f;
 
         double lenghtX = target.getBoundingBox().getLengthX();
         double lenghtY = target.getBoundingBox().getLengthY();
         double lenghtZ = target.getBoundingBox().getLengthZ();
 
-
-        // Задаем начальную скорость точки
         if (rotationMotion.equals(Vec3d.ZERO))
-            rotationMotion = new Vec3d(random(-0.05f, 0.05f), random(-0.05f, 0.05f), random(-0.05f, 0.05f));
+            rotationMotion = new Vec3d(random(-0.04f, 0.04f), random(-0.03f, 0.03f), random(-0.04f, 0.04f));
 
         rotationPoint = rotationPoint.add(rotationMotion);
 
-        // Сталкиваемся с хитбоксом по X
         if (rotationPoint.x >= (lenghtX - 0.05) / 2f)
             rotationMotion = new Vec3d(-random(minMotionXZ, maxMotionXZ), rotationMotion.getY(), rotationMotion.getZ());
 
-        // Сталкиваемся с хитбоксом по Y
         if (rotationPoint.y >= lenghtY)
             rotationMotion = new Vec3d(rotationMotion.getX(), -random(minMotionY, maxMotionY), rotationMotion.getZ());
 
-        // Сталкиваемся с хитбоксом по Z
         if (rotationPoint.z >= (lenghtZ - 0.05) / 2f)
             rotationMotion = new Vec3d(rotationMotion.getX(), rotationMotion.getY(), -random(minMotionXZ, maxMotionXZ));
 
-        // Сталкиваемся с хитбоксом по -X
         if (rotationPoint.x <= -(lenghtX - 0.05) / 2f)
-            rotationMotion = new Vec3d(random(minMotionXZ, 0.03f), rotationMotion.getY(), rotationMotion.getZ());
+            rotationMotion = new Vec3d(random(minMotionXZ, 0.025f), rotationMotion.getY(), rotationMotion.getZ());
 
-        // Сталкиваемся с хитбоксом по -Y
         if (rotationPoint.y <= 0.05)
             rotationMotion = new Vec3d(rotationMotion.getX(), random(minMotionY, maxMotionY), rotationMotion.getZ());
 
-        // Сталкиваемся с хитбоксом по -Z
         if (rotationPoint.z <= -(lenghtZ - 0.05) / 2f)
             rotationMotion = new Vec3d(rotationMotion.getX(), rotationMotion.getY(), random(minMotionXZ, maxMotionXZ));
 
-        // Добавляем джиттер
-        rotationPoint.add(random(-0.03f, 0.03f), 0f, random(-0.03f, 0.03f));
+        rotationPoint = rotationPoint.add(random(-0.015f, 0.015f), 0f, random(-0.015f, 0.015f));
 
         if (!mc.player.canSee(target)) {
-            // Если мы используем обход ударов через стену V1 и наша цель за стеной, то целимся в верхушку хитбокса т.к. матриксу поебать
             if (Objects.requireNonNull(wallsBypass.getValue()) == WallsBypass.V1) {
-                return target.getPos().add(random(-0.15, 0.15), lenghtY, random(-0.15, 0.15));
+                return target.getPos().add(random(-0.12, 0.12), Math.min(lenghtY, target.getEyeHeight(target.getPose())), random(-0.12, 0.12));
             }
         }
 
         float[] rotation;
 
-        // Если мы перестали смотреть на цель
         if (!Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue())) {
             float[] rotation1 = Managers.PLAYER.calcAngle(target.getPos().add(0, target.getEyeHeight(target.getPose()) / 2f, 0));
 
-            // Проверяем видимость центра игрока
             if (PlayerUtility.squaredDistanceFromEyes(target.getPos().add(0, target.getEyeHeight(target.getPose()) / 2f, 0)) <= attackRange.getPow2Value()
                     && Managers.PLAYER.checkRtx(rotation1[0], rotation1[1], getRange(), 0, rayTrace.getValue())) {
-                // наводим на центр
-                rotationPoint = new Vec3d(random(-0.1f, 0.1f), target.getEyeHeight(target.getPose()) / (random(1.8f, 2.5f)), random(-0.1f, 0.1f));
+                rotationPoint = new Vec3d(random(-0.08f, 0.08f), target.getEyeHeight(target.getPose()) / (random(1.8f, 2.4f)), random(-0.08f, 0.08f));
             } else {
-                // Сканим хитбокс на видимую точку
                 float halfBox = (float) (lenghtX / 2f);
 
                 for (float x1 = -halfBox; x1 <= halfBox; x1 += 0.05f) {
                     for (float z1 = -halfBox; z1 <= halfBox; z1 += 0.05f) {
                         for (float y1 = 0.05f; y1 <= target.getBoundingBox().getLengthY(); y1 += 0.15f) {
-
                             Vec3d v1 = new Vec3d(target.getX() + x1, target.getY() + y1, target.getZ() + z1);
 
-                            // Скипаем, если вне досягаемости
                             if (PlayerUtility.squaredDistanceFromEyes(v1) > attackRange.getPow2Value()) continue;
 
                             rotation = Managers.PLAYER.calcAngle(v1);
                             if (Managers.PLAYER.checkRtx(rotation[0], rotation[1], getRange(), 0, rayTrace.getValue())) {
-                                // Наводимся, если видим эту точку
                                 rotationPoint = new Vec3d(x1, y1, z1);
                                 break;
                             }
@@ -709,7 +725,6 @@ public class Aura extends Module {
     }
 
     public boolean isInRange(Entity target) {
-
         if (PlayerUtility.squaredDistanceFromEyes(target.getPos().add(0, target.getEyeHeight(target.getPose()), 0)) > getSquaredRotateDistance() + 4) {
             return false;
         }
@@ -717,7 +732,6 @@ public class Aura extends Module {
         float[] rotation;
         float halfBox = (float) (target.getBoundingBox().getLengthX() / 2f);
 
-        // уменьшил частоту выборки
         for (float x1 = -halfBox; x1 <= halfBox; x1 += 0.15f) {
             for (float z1 = -halfBox; z1 <= halfBox; z1 += 0.15f) {
                 for (float y1 = 0.05f; y1 <= target.getBoundingBox().getLengthY(); y1 += 0.25f) {
@@ -764,8 +778,8 @@ public class Aura extends Module {
                     first_stage.stream().max(Comparator.comparing(e -> (e.getHealth() + e.getAbsorptionAmount()))).orElse(null);
 
             case LowestDurability -> first_stage.stream().min(Comparator.comparing(e -> {
-                        float v = 0;
-                        for (ItemStack armor : e.getArmorItems())
+                float v = 0;
+                                        for (ItemStack armor : e.getArmorItems())
                             if (armor != null && !armor.getItem().equals(Items.AIR)) {
                                 v += ((armor.getMaxDamage() - armor.getDamage()) / (float) armor.getMaxDamage());
                             }
@@ -878,7 +892,6 @@ public class Aura extends Module {
 
         public double getZ() {
             return z;
-
         }
     }
 
@@ -918,3 +931,5 @@ public class Aura extends Module {
         Off, V1, V2
     }
 }
+
+            
