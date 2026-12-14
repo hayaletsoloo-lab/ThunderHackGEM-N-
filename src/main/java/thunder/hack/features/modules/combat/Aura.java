@@ -158,7 +158,6 @@ public class Aura extends Module {
     private int trackticks;
     private boolean lookingAtHitbox;
 
-    // Dahili, ayarsiz ve paket gondermeyen mikro W-Tap durumu (Polar + MLS uyumlu)
     private int stealthWTapTicks = 0;
     private boolean stealthWTapEngaged = false;
 
@@ -237,7 +236,7 @@ public class Aura extends Module {
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1, 0.0)).iterator().hasNext()));
     }
 
-        public void attack() {
+    public void attack() {
         int prevSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
@@ -247,7 +246,6 @@ public class Aura extends Module {
             InventoryUtility.switchTo(prevSlot);
     }
 
-    // Dahili, ayarsiz, paket gondermeyen ve daha legit/hafif mikro W-Tap
     private void triggerStealthWTap() {
         if (mc.player == null || target == null)
             return;
@@ -281,16 +279,12 @@ public class Aura extends Module {
         if (block && unpressShield.getValue())
             sendSequencedPacket(id -> new PlayerInteractItemC2SPacket(Hand.OFF_HAND, id, rotationYaw, rotationPitch));
     }
-    
-        if (rotationMode.is(Mode.Grim))
-            sendPacket(new PlayerMoveC2SPacket.Full(mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYaw(), mc.player.getPitch(), mc.player.isOnGround()));
-    }
 
     private void disableSprint() {
         if (!dropSprint.getValue()) return;
         mc.player.setSprinting(false);
         mc.options.sprintKey.setPressed(false);
-                if (Core.serverSprint || mc.player.isSprinting()) {              
+        if (Core.serverSprint || mc.player.isSprinting()) {
             sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.STOP_SPRINTING));
         }
     }
@@ -340,7 +334,7 @@ public class Aura extends Module {
     private int getHitTicks() {
         return oldDelay.getValue().isEnabled() ? 1 + (int) (20f / random(minCPS.getValue(), maxCPS.getValue())) : (shouldRandomizeDelay() ? (int) MathUtility.random(11, 13) : attackTickLimit.getValue());
     }
-            @EventHandler
+        @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
         if (stealthWTapTicks > 0) {
             stealthWTapTicks--;
@@ -400,7 +394,7 @@ public class Aura extends Module {
 
         if (target != null && pullDown.getValue() && !mc.player.isOnGround() && (mc.player.hasStatusEffect(StatusEffects.JUMP_BOOST) || !onlyJumpBoost.getValue()))
             mc.player.addVelocity(0f, -Math.min(pullValue.getValue(), 4f) / 2000f, 0f);
-}
+    }
 
     @EventHandler
     public void onPacketSend(PacketEvent.@NotNull Send e) {
@@ -476,7 +470,6 @@ public class Aura extends Module {
     }
 
     private boolean shieldBreaker(boolean instant) {
-        private boolean shieldBreaker(boolean instant) {
         int axeSlot = InventoryUtility.getAxe().slot();
         if (axeSlot == -1) return false;
         if (!shieldBreaker.getValue()) return false;
@@ -606,8 +599,7 @@ public class Aura extends Module {
             ModuleManager.rotations.fixRotation = rotationYaw;
         lookingAtHitbox = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue());
     }
-
-    public void onRender3D(MatrixStack stack) {
+        public void onRender3D(MatrixStack stack) {
         if (!haveWeapon() || target == null)
             return;
 
@@ -773,23 +765,21 @@ public class Aura extends Module {
 
             case LowestDurability -> first_stage.stream().min(Comparator.comparing(e -> {
                 float v = 0;
-                                        for (ItemStack armor : e.getArmorItems())
-                            if (armor != null && !armor.getItem().equals(Items.AIR)) {
-                                v += ((armor.getMaxDamage() - armor.getDamage()) / (float) armor.getMaxDamage());
-                            }
-                        return v;
+                for (ItemStack armor : e.getArmorItems())
+                    if (armor != null && !armor.getItem().equals(Items.AIR)) {
+                        v += ((armor.getMaxDamage() - armor.getDamage()) / (float) armor.getMaxDamage());
                     }
-            )).orElse(null);
+                return v;
+            })).orElse(null);
 
             case HighestDurability -> first_stage.stream().max(Comparator.comparing(e -> {
-                        float v = 0;
-                        for (ItemStack armor : e.getArmorItems())
-                            if (armor != null && !armor.getItem().equals(Items.AIR)) {
-                                v += ((armor.getMaxDamage() - armor.getDamage()) / (float) armor.getMaxDamage());
-                            }
-                        return v;
+                float v = 0;
+                for (ItemStack armor : e.getArmorItems())
+                    if (armor != null && !armor.getItem().equals(Items.AIR)) {
+                        v += ((armor.getMaxDamage() - armor.getDamage()) / (float) armor.getMaxDamage());
                     }
-            )).orElse(null);
+                return v;
+            })).orElse(null);
         };
     }
 
@@ -924,6 +914,4 @@ public class Aura extends Module {
     public enum WallsBypass {
         Off, V1, V2
     }
-}
-
-            
+    }
