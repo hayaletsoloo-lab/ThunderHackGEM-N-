@@ -13,7 +13,6 @@ import thunder.hack.utility.discord.DiscordRPC;
 import thunder.hack.utility.discord.DiscordRichPresence;
 
 import java.io.*;
-import java.util.Objects;
 
 import static thunder.hack.features.modules.client.ClientSettings.isRu;
 
@@ -26,10 +25,11 @@ public final class RPC extends Module {
     public static Setting<Boolean> nickname = new Setting<>("Nickname", true);
     public static DiscordRichPresence presence = new DiscordRichPresence();
     public static boolean started;
+    private static volatile boolean rpcBroken = false;
     static String String1 = "none";
     private final Timer timer_delay = new Timer();
     private static Thread thread;
-    String slov;
+    private volatile String slov = "";
     String[] rpc_perebor_en = {"Parkour", "Reporting cheaters", "Touching grass", "Asks how to bind", "Reporting bugs", "Watching Kilab"};
     String[] rpc_perebor_ru = {"Паркурит", "Репортит читеров", "Трогает траву", "Спрашивает как забиндить", "Репортит баги", "Смотрит Флюгера"};
     int randomInt;
@@ -43,8 +43,11 @@ public final class RPC extends Module {
             File file = new File("ThunderHackRecode/misc/RPC.txt");
             if (file.exists()) {
                 try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-                    while (reader.ready()) {
-                        String1 = reader.readLine();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (!line.isEmpty()) {
+                            String1 = line;
+                        }
                     }
                 }
             }
@@ -55,6 +58,9 @@ public final class RPC extends Module {
     public static void WriteFile(String url1, String url2) {
         File file = new File("ThunderHackRecode/misc/RPC.txt");
         try {
+            if (file.getParentFile() != null) {
+                file.getParentFile().mkdirs();
+            }
             file.createNewFile();
             try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
                 writer.write(url1 + "SEPARATOR" + url2 + '\n');
@@ -70,7 +76,13 @@ public final class RPC extends Module {
         if (thread != null && !thread.isInterrupted()) {
             thread.interrupt();
         }
-        rpc.Discord_Shutdown();
+        thread = null;
+        try {
+            if (!rpcBroken) {
+                rpc.Discord_Shutdown();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -79,8 +91,9 @@ public final class RPC extends Module {
     }
 
     public void startRpc() {
-        if (isDisabled()) return;
-        if (!started) {
+        if (isDisabled() || started || rpcBroken || mc == null) return;
+
+        try {
             started = true;
             DiscordEventHandlers handlers = new DiscordEventHandlers();
             rpc.Discord_Initialize("1093053626198523935", handlers, true, "");
@@ -89,63 +102,86 @@ public final class RPC extends Module {
             rpc.Discord_UpdatePresence(presence);
 
             thread = new Thread(() -> {
-                while (!Thread.currentThread().isInterrupted()) {
-                    rpc.Discord_RunCallbacks();
-                    presence.details = getDetails();
+                while (!Thread.currentThread().isInterrupted() && !isDisabled() && !rpcBroken) {
+                    try {
+                        rpc.Discord_RunCallbacks();
+                        presence.details = getDetails();
 
-                    switch (smode.getValue()) {
-                        case Stats ->
-                                presence.state = "Hacks: " + Managers.MODULE.getEnabledModules().size() + " / " + Managers.MODULE.modules.size();
-                        case Custom -> presence.state = state.getValue();
-                        case Version -> presence.state = "v" + ThunderHack.VERSION +" for mc 1.21";
-                    }
+                        switch (smode.getValue()) {
+                            case Stats ->
+                                    presence.state = "Hacks: " + Managers.MODULE.getEnabledModules().size() + " / " + Managers.MODULE.modules.size();
+                            case Custom -> presence.state = state.getValue();
+                            case Version -> presence.state = "v" + ThunderHack.VERSION + " for mc 1.20.1";
+                        }
 
-                    if (nickname.getValue()) {
-                        presence.smallImageText = "logged as - " + mc.getSession().getUsername();
-                        presence.smallImageKey = "https://minotar.net/helm/" + mc.getSession().getUsername() + "/100.png";
-                    } else {
-                        presence.smallImageText = "";
-                        presence.smallImageKey = "";
-                    }
+                        if (nickname.getValue() && mc.getSession() != null && mc.getSession().getUsername() != null) {
+                            presence.smallImageText = "logged as - " + mc.getSession().getUsername();
+                            presence.smallImageKey = "https://minotar.net/helm/" + mc.getSession().getUsername() + "/100.png";
+                        } else {
+                            presence.smallImageText = "";
+                            presence.smallImageKey = "";
+                        }
 
-                    presence.button_label_1 = "Download";
-                    presence.button_url_1 = "https://github.com/Pan4ur/ThunderHack-Recode/";
+                        presence.button_label_1 = "Download";
+                        presence.button_url_1 = "https://github.com/Pan4ur/ThunderHack-Recode/";
 
-                    switch (mode.getValue()) {
-                        case Recode -> presence.largeImageKey = "https://i.imgur.com/yY0z2Uq.gif";
-                        case MegaCute ->
-                                presence.largeImageKey = "https://media1.tenor.com/images/6bcbfcc0be97d029613b54f97845bc59/tenor.gif?itemid=26823781";
-                        case Custom -> {
-                            readFile();
-                            presence.largeImageKey = String1.split("SEPARATOR")[0];
-                            if (!Objects.equals(String1.split("SEPARATOR")[1], "none")) {
-                                presence.smallImageKey = String1.split("SEPARATOR")[1];
+                        switch (mode.getValue()) {
+                            case Recode -> presence.largeImageKey = "https://i.imgur.com/yY0z2Uq.gif";
+                            case MegaCute ->
+                                    presence.largeImageKey = "https://media1.tenor.com/images/6bcbfcc0be97d029613b54f97845bc59/tenor.gif?itemid=26823781";
+                            case Custom -> {
+                                readFile();
+                                if (String1 != null && String1.contains("SEPARATOR")) {
+                                    String[] parts = String1.split("SEPARATOR", 2);
+                                    presence.largeImageKey = parts[0];
+                                    if (!"none".equals(parts[1]) && !parts[1].isEmpty()) {
+                                        presence.smallImageKey = parts[1];
+                                    }
+                                } else {
+                                    presence.largeImageKey = "https://i.imgur.com/yY0z2Uq.gif";
+                                }
                             }
                         }
+
+                        rpc.Discord_UpdatePresence(presence);
+                    } catch (Throwable t) {
+                        rpcBroken = true;
+                        started = false;
+                        break;
                     }
-                    rpc.Discord_UpdatePresence(presence);
+
                     try {
                         Thread.sleep(2000L);
                     } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
                     }
                 }
             }, "TH-RPC-Handler");
+            thread.setDaemon(true);
             thread.start();
+        } catch (Throwable t) {
+            rpcBroken = true;
+            started = false;
         }
     }
 
     private String getDetails() {
+        if (mc == null) return "";
         String result = "";
 
         if (mc.currentScreen instanceof MultiplayerScreen || mc.currentScreen instanceof AddServerScreen || mc.currentScreen instanceof TitleScreen) {
-            if(timer_delay.passedMs(60 * 1000)){
-                randomInt = (int)(Math.random() * (5 - 0 + 1) + 0);
+            if (slov == null || slov.isEmpty() || timer_delay.passedMs(60 * 1000)) {
+                randomInt = (int) (Math.random() * 6);
                 slov = isRu() ? rpc_perebor_ru[randomInt] : rpc_perebor_en[randomInt];
                 timer_delay.reset();
             }
             result = slov;
         } else if (mc.getCurrentServerEntry() != null) {
-            result = isRu() ? (showIP.getValue() ? "Играет на " + mc.getCurrentServerEntry().address : "Играет на сервере") : (showIP.getValue() ? "Playing on " + mc.getCurrentServerEntry().address : "Playing on server");
+            String addr = mc.getCurrentServerEntry().address;
+            result = isRu()
+                    ? (showIP.getValue() ? "Играет на " + addr : "Играет на сервере")
+                    : (showIP.getValue() ? "Playing on " + addr : "Playing on server");
         } else if (mc.isInSingleplayer()) {
             result = isRu() ? "Читерит в одиночке" : "SinglePlayer hacker";
         }
