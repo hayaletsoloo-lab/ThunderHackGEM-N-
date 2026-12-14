@@ -232,10 +232,7 @@ public class Aura extends Module {
             } else {
                 InventoryUtility.switchTo(prevSlot);
             }
-            ModuleManager.itemSwapFix.forceSync();
-        }
-    }
-
+            
     private void triggerStealthWTap() {
         if (mc.player == null || target == null)
             return;
@@ -243,7 +240,7 @@ public class Aura extends Module {
             return;
         if (mc.player.squaredDistanceTo(target) > 6.2)
             return;
-        if (random(0f, 1f) > 0.22f)
+        if (MathUtility.random(0f, 1f) > 0.22f)
             return;
 
         stealthWTapTicks = 1;
@@ -524,15 +521,7 @@ public class Aura extends Module {
     }
 
     private void updateTarget() {
-        if (elytraTarget.getValue() && ElytraTarget.target != null) {
-            if (lockTarget.getValue() && target != null && !skipEntity(target)) {
-                return;
-            }
-            if (!skipEntity(ElytraTarget.target)) {
-                target = ElytraTarget.target;
-                return;
-            }
-        }
+            
         if (lockTarget.getValue() && target != null && !skipEntity(target) && sort.getValue() != Sort.FOV) {
             return;
         }
