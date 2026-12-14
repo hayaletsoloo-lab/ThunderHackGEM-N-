@@ -226,13 +226,14 @@ public class Aura extends Module {
         swingHand();
         triggerStealthWTap();
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-        if (prevSlot != -1) {
+                if (prevSlot != -1) {
             if (switchMode.getValue() == Switch.Silent) {
                 InventoryUtility.switchToSilent(prevSlot);
             } else {
                 InventoryUtility.switchTo(prevSlot);
             }
-            
+      }
+
     private void triggerStealthWTap() {
         if (mc.player == null || target == null)
             return;
