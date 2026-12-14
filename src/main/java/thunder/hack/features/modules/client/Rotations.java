@@ -24,50 +24,48 @@ public class Rotations extends Module {
         Off, Focused, Free
     }
 
-    public float fixRotation = 0f;
-    private float focusedSmoothYaw = 0f;
+    public float fixRotation;
     private float prevYaw, prevPitch;
+    private float lastBypassYaw;
 
-    private float getBypassedFocusedYaw() {
-        if (mc.player == null) return 0f;
-        float baseYaw = mc.player.getYaw();
-        if (Float.isNaN(fixRotation)) {
-            fixRotation = baseYaw;
+    // ElytraTarget ve combat modulleri icin kademeli/GCD uyumlu bypass yaw hesabi
+    public float applyBypassYaw(float desiredYaw, float maxStepDeg) {
+        if (mc.player == null) return desiredYaw;
+        if (Float.isNaN(lastBypassYaw)) {
+            lastBypassYaw = mc.player.getYaw();
         }
-        float diff = MathHelper.wrapDegrees(fixRotation - focusedSmoothYaw);
-        float maxStep = 14.5f;
-        float step = MathHelper.clamp(diff, -maxStep, maxStep);
-        focusedSmoothYaw = MathHelper.wrapDegrees(focusedSmoothYaw + step);
+        float diff = MathHelper.wrapDegrees(desiredYaw - lastBypassYaw);
+        float clamped = MathHelper.clamp(diff, -maxStepDeg, maxStepDeg);
 
-        // Polar / MLS'de ani yaw kaymalarini yumusatmak icin hedef yonune kismi karisim
-        float blended = focusedSmoothYaw + MathHelper.wrapDegrees(baseYaw - focusedSmoothYaw) * 0.12f;
-        return MathHelper.wrapDegrees(blended);
+        double gcd = Math.pow(mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2, 3.0) * 1.2;
+        if (gcd > 0.0) {
+            clamped -= (float) (clamped % gcd);
+        }
+
+        lastBypassYaw = MathHelper.wrapDegrees(lastBypassYaw + clamped);
+        fixRotation = lastBypassYaw;
+        return lastBypassYaw;
     }
 
     public void onJump(EventPlayerJump e) {
-        if (mc.player == null || Float.isNaN(fixRotation) || moveFix.getValue() == MoveFix.Off || mc.player.isRiding())
+        if (Float.isNaN(fixRotation) || moveFix.getValue() == MoveFix.Off || mc.player.isRiding())
             return;
 
         if (e.isPre()) {
             prevYaw = mc.player.getYaw();
-            float targetYaw = moveFix.getValue() == MoveFix.Focused ? getBypassedFocusedYaw() : fixRotation;
-            mc.player.setYaw(targetYaw);
-        } else {
-            mc.player.setYaw(prevYaw);
-        }
+            mc.player.setYaw(fixRotation);
+        } else mc.player.setYaw(prevYaw);
     }
 
     public void onPlayerMove(EventFixVelocity event) {
-        if (mc.player == null || moveFix.getValue() != MoveFix.Free)
-            return;
-        if (Float.isNaN(fixRotation) || mc.player.isRiding())
-            return;
-        event.setVelocity(fix(fixRotation, event.getMovementInput(), event.getSpeed()));
+        if (moveFix.getValue() == MoveFix.Free) {
+            if (Float.isNaN(fixRotation) || mc.player.isRiding())
+                return;
+            event.setVelocity(fix(fixRotation, event.getMovementInput(), event.getSpeed()));
+        }
     }
 
     public void modifyVelocity(EventPlayerTravel e) {
-        if (mc.player == null) return;
-
         if (ModuleManager.aura.isEnabled() && ModuleManager.aura.target != null && ModuleManager.aura.rotationMode.not(Aura.Mode.None)
                 && ModuleManager.aura.elytraTarget.getValue() && Managers.PLAYER.ticksElytraFlying > 5) {
             if (e.isPre()) {
@@ -86,7 +84,7 @@ public class Rotations extends Module {
         if (moveFix.getValue() == MoveFix.Focused && !Float.isNaN(fixRotation) && !mc.player.isRiding()) {
             if (e.isPre()) {
                 prevYaw = mc.player.getYaw();
-                mc.player.setYaw(getBypassedFocusedYaw());
+                mc.player.setYaw(fixRotation);
             } else {
                 mc.player.setYaw(prevYaw);
             }
@@ -94,18 +92,18 @@ public class Rotations extends Module {
     }
 
     public void onKeyInput(EventKeyboardInput e) {
-        if (mc.player == null || moveFix.getValue() != MoveFix.Free)
-            return;
-        if (Float.isNaN(fixRotation) || mc.player.isRiding())
-            return;
+        if (moveFix.getValue() == MoveFix.Free) {
+            if (Float.isNaN(fixRotation) || mc.player.isRiding())
+                return;
 
-        float mF = mc.player.input.movementForward;
-        float mS = mc.player.input.movementSideways;
-        float delta = (mc.player.getYaw() - fixRotation) * MathHelper.RADIANS_PER_DEGREE;
-        float cos = MathHelper.cos(delta);
-        float sin = MathHelper.sin(delta);
-        mc.player.input.movementSideways = Math.round(mS * cos - mF * sin);
-        mc.player.input.movementForward = Math.round(mF * cos + mS * sin);
+            float mF = mc.player.input.movementForward;
+            float mS = mc.player.input.movementSideways;
+            float delta = (mc.player.getYaw() - fixRotation) * MathHelper.RADIANS_PER_DEGREE;
+            float cos = MathHelper.cos(delta);
+            float sin = MathHelper.sin(delta);
+            mc.player.input.movementSideways = Math.round(mS * cos - mF * sin);
+            mc.player.input.movementForward = Math.round(mF * cos + mS * sin);
+        }
     }
 
     private Vec3d fix(float yaw, Vec3d movementInput, float speed) {
