@@ -503,11 +503,10 @@ public class Aura extends Module {
                 mc.player.getInventory().selectedSlot = originalSlot;
                 sendPacket(new UpdateSelectedSlotC2SPacket(originalSlot));
             }
-            mc.player.resetLastAttackedTicks();
-        }
+            
 
-        hitTicks = Math.min(getHitTicks(), 7);
-        return false;
+        hitTicks = Math.min(getHitTicks(), 1);
+        return true;
     }
 
     private void swingHand() {
