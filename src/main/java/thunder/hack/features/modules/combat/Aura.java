@@ -503,7 +503,7 @@ public class Aura extends Module {
                 mc.player.getInventory().selectedSlot = originalSlot;
                 sendPacket(new UpdateSelectedSlotC2SPacket(originalSlot));
             }
-            
+        }      
 
         hitTicks = Math.min(getHitTicks(), 1);
         return true;
