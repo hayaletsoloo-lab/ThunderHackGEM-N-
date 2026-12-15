@@ -153,6 +153,7 @@ public class Aura extends Module {
     private boolean stealthWTapEngaged = false;
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
+    private final AimDrift aimDrift = new AimDrift();
     private World lastWorld;
     public Box resolvedBox;
     static boolean wasTargeted = false;
@@ -347,6 +348,7 @@ public class Aura extends Module {
 
         if (mc.world != lastWorld) {
             target = null;
+            aimDrift.reset();
             lastWorld = mc.world;
         }
         if (!pauseTimer.passedMs(1000L)) {
@@ -570,7 +572,7 @@ public class Aura extends Module {
 
         if (targetVec == null)
             return;
-
+        targetVec = aimDrift.update(target, 1.0f, 0.08f, targetVec);
         pitchAcceleration = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange() + aimRange.getValue(), getRange() + aimRange.getValue(), rayTrace.getValue())
                 ? aimedPitchStep.getValue() : pitchAcceleration < maxPitchStep.getValue() ? pitchAcceleration * pitchAccelerate.getValue() : maxPitchStep.getValue();
 
@@ -641,6 +643,7 @@ public class Aura extends Module {
     @Override
     public void onDisable() {
         target = null;
+        aimDrift.reset();
         stealthWTapTicks = 0;
         stealthWTapEngaged = false;
     }
