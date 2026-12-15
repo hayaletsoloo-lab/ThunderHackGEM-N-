@@ -48,6 +48,7 @@ import thunder.hack.setting.impl.SettingGroup;
 import baritone.api.BaritoneAPI;
 import thunder.hack.utility.Timer;
 import thunder.hack.utility.interfaces.IOtherClientPlayerEntity;
+import thunder.hack.utility.math.AimDrift;
 import thunder.hack.utility.math.MathUtility;
 import thunder.hack.utility.player.InteractionUtility;
 import thunder.hack.utility.player.InventoryUtility;
