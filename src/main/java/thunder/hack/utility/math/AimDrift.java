@@ -1,4 +1,4 @@
-package thunder.hack.features.modules.combat;
+package thunder.hack.utility.math;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Box;
