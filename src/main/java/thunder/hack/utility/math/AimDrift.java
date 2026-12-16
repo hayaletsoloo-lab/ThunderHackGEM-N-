@@ -8,14 +8,14 @@ import net.minecraft.util.math.Vec3d;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class AimDrift {
-    private static final int MIN_SEGMENT = 10;
-    private static final int MAX_SEGMENT = 24;
-    private static final float VERTICAL_CENTRE = 0.68f;
-    private static final float VERTICAL_REACH = 0.26f;
-    private static final float SWINGTIGHTEN = 0.5f;
+    public static final int MIN_SEGMENT = 10;
+    public static final int MAX_SEGMENT = 24;
+    public static final float VERTICAL_CENTRE = 0.68f;
+    public static final float VERTICAL_REACH = 0.26f;
+    public static final float SWING_TIGHTEN = 0.5f;
 
     private int owner = Integer.MIN_VALUE;
-
+    
     private final float[] px = new float[4];
     private final float[] py = new float[4];
     private final float[] pz = new float[4];
@@ -23,67 +23,87 @@ public class AimDrift {
     private float time = 0.0f;
     private int index = 0;
 
-    public AimDrift() {
-        reset();
-    }
-
     public void reset() {
         owner = Integer.MIN_VALUE;
         time = 0.0f;
         index = 0;
-        roll();
-    }
-
-    private void roll() {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
         for (int i = 0; i < 4; i++) {
-            px[i] = random.nextFloat();
-            py[i] = random.nextFloat();
-            pz[i] = random.nextFloat();
+            px[i] = 0.0f;
+            py[i] = 0.0f;
+            pz[i] = 0.0f;
         }
     }
 
     public Vec3d update(Entity target, float spread, float step, Vec3d fallback) {
-        if (target == null) {
-            reset();
+        if (target == null || !target.isAlive()) {
             return fallback;
         }
 
-        if (target.getId() != owner) {
-            owner = target.getId();
+        int currentOwner = target.getId();
+        if (owner != currentOwner) {
+            owner = currentOwner;
             time = 0.0f;
             index = 0;
-            roll();
+            initControlPoints(spread);
         }
 
-        float clampedStep = MathHelper.clamp(step, 1.0f / MAX_SEGMENT, 1.0f / MIN_SEGMENT);
-        time += clampedStep;
+        int segmentLength = Math.max(MIN_SEGMENT, Math.min(MAX_SEGMENT, Math.round(1.0f / Math.max(0.01f, step))));
+        float advance = 1.0f / segmentLength;
+        time += advance;
 
         if (time >= 1.0f) {
-            time = 0.0f;
+            time -= 1.0f;
             index = (index + 1) % 4;
-            ThreadLocalRandom random = ThreadLocalRandom.current();
-            px[index] = random.nextFloat();
-            py[index] = random.nextFloat();
-            pz[index] = random.nextFloat();
+            shiftNextPoint(spread);
         }
 
-        int next = (index + 1) % 4;
+        float t = smoothStep(time);
+        int i0 = index % 4;
+        int i1 = (index + 1) % 4;
 
-        float xPct = MathHelper.lerp(time, px[index], px[next]);
-        float yPct = MathHelper.lerp(time, py[index], py[next]);
-        float zPct = MathHelper.lerp(time, pz[index], pz[next]);
-
-        float tightenScale = MathHelper.clamp(SWINGTIGHTEN, 0.0f, 1.0f);
-        float finalX = MathHelper.clamp(0.5f + (xPct - 0.5f) * spread * tightenScale, 0.0f, 1.0f);
-        float finalZ = MathHelper.clamp(0.5f + (zPct - 0.5f) * spread * tightenScale, 0.0f, 1.0f);
-        float finalY = MathHelper.clamp(VERTICAL_CENTRE + (yPct - 0.5f) * VERTICAL_REACH * spread, 0.0f, 1.0f);
+        float offsetX = MathHelper.lerp(t, px[i0], px[i1]) * SWING_TIGHTEN;
+        float offsetY = MathHelper.lerp(t, py[i0], py[i1]) * SWING_TIGHTEN;
+        float offsetZ = MathHelper.lerp(t, pz[i0], pz[i1]) * SWING_TIGHTEN;
 
         Box box = target.getBoundingBox();
-        double x = MathHelper.lerp(finalX, box.minX, box.maxX);
-        double y = MathHelper.lerp(finalY, box.minY, box.maxY);
-        double z = MathHelper.lerp(finalZ, box.minZ, box.maxZ);
+        double baseY = box.minY + (box.maxY - box.minY) * VERTICAL_CENTRE;
+        double clampedY = MathHelper.clamp(baseY + offsetY, box.minY + 0.1, box.maxY - 0.1);
 
-        return new Vec3d(x, y, z);
+        Vec3d base = (fallback != null) ? fallback : target.getPos().add(0.0, target.getEyeHeight(target.getPose()) * VERTICAL_CENTRE, 0.0);
+        double targetX = target.getX() + offsetX;
+        double targetZ = target.getZ() + offsetZ;
+        double blendedY = MathHelper.lerp(0.65, base.y, clampedY);
+
+        return new Vec3d(targetX, blendedY, targetZ);
+    }
+
+    private void initControlPoints(float spread) {
+        for (int i = 0; i < 4; i++) {
+            px[i] = randomHorizontal(spread);
+            py[i] = randomVertical(spread);
+            pz[i] = randomHorizontal(spread);
+        }
+    }
+
+    private void shiftNextPoint(float spread) {
+        int nextIdx = (index + 2) % 4;
+        px[nextIdx] = randomHorizontal(spread);
+        py[nextIdx] = randomVertical(spread);
+        pz[nextIdx] = randomHorizontal(spread);
+    }
+
+    private float randomHorizontal(float spread) {
+        float maxOffset = Math.max(0.05f, 0.35f * spread);
+        return ThreadLocalRandom.current().nextFloat(-maxOffset, maxOffset);
+    }
+
+    private float randomVertical(float spread) {
+        float maxVert = Math.max(0.03f, VERTICAL_REACH * spread);
+        return ThreadLocalRandom.current().nextFloat(-maxVert, maxVert);
+    }
+
+    private float smoothStep(float x) {
+        float clamped = MathHelper.clamp(x, 0.0f, 1.0f);
+        return clamped * clamped * (3.0f - 2.0f * clamped);
     }
 }
