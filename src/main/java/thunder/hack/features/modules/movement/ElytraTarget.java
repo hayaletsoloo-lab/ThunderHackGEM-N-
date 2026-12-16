@@ -3,7 +3,6 @@ package thunder.hack.features.modules.movement;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.network.PendingUpdateManager;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket;
@@ -43,6 +42,8 @@ public class ElytraTarget extends Module {
     private final AimDrift aimDrift = new AimDrift();
     private World lastWorld;
     private long lastFireworkTime = 0L;
+    private int pendingReturnSlot = -1;
+    private int returnTickCounter = 0;
 
     public ElytraTarget() {
         super("ElytraTarget", Category.MOVEMENT);
@@ -53,13 +54,32 @@ public class ElytraTarget extends Module {
         if (mc.player == null || mc.world == null) {
             target = null;
             predictedPos = null;
+            pendingReturnSlot = -1;
+            returnTickCounter = 0;
             aimDrift.reset();
             return;
         }
         if (mc.world != lastWorld) {
             target = null;
+            pendingReturnSlot = -1;
+            returnTickCounter = 0;
             aimDrift.reset();
             lastWorld = mc.world;
+        }
+
+        if (pendingReturnSlot != -1) {
+            if (returnTickCounter > 0) {
+                returnTickCounter--;
+            } else {
+                int targetSlot = pendingReturnSlot;
+                pendingReturnSlot = -1;
+                if (mc.player.getInventory().selectedSlot != targetSlot) {
+                    mc.player.getInventory().selectedSlot = targetSlot;
+                    if (mc.getNetworkHandler() != null) {
+                        mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(targetSlot));
+                    }
+                }
+            }
         }
 
         target = findTarget();
@@ -95,7 +115,6 @@ public class ElytraTarget extends Module {
         Vec3d entityPos = entity.getPos();
         double centerY = entityPos.y + (entity.getEyeHeight(entity.getPose()) * 0.65);
 
-        // Rakibin onune gectiysek noktayi ileri atmak yerine dogrudan rakibin ustune cek
         if (isInFrontOfTarget(entity)) {
             return new Vec3d(entityPos.x, centerY, entityPos.z);
         }
@@ -173,7 +192,7 @@ public class ElytraTarget extends Module {
         if (mc.player == null || mc.world == null || mc.getNetworkHandler() == null || !autoFirework.getValue()) {
             return;
         }
-        if (!mc.player.isFallFlying()) {
+        if (!mc.player.isFallFlying() || pendingReturnSlot != -1) {
             return;
         }
         if (System.currentTimeMillis() - lastFireworkTime < fireworkDelay.getValue()) {
@@ -208,8 +227,14 @@ public class ElytraTarget extends Module {
                 mc.player.swingHand(Hand.MAIN_HAND);
             }
             if (oldSlot != fireworkSlot) {
-                mc.player.getInventory().selectedSlot = oldSlot;
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(oldSlot));
+                int delayTicks = helper.legitReturnTicks.getValue();
+                if (delayTicks <= 0) {
+                    mc.player.getInventory().selectedSlot = oldSlot;
+                    mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(oldSlot));
+                } else {
+                    pendingReturnSlot = oldSlot;
+                    returnTickCounter = delayTicks;
+                }
             }
         } else {
             if (oldSlot != fireworkSlot) {
@@ -229,13 +254,17 @@ public class ElytraTarget extends Module {
             }
         }
 
-        lastFireworkTime = System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        lastFireworkTime = now;
+        helper.markFireworkUsed();
     }
 
     @Override
     public void onDisable() {
         target = null;
         predictedPos = null;
+        pendingReturnSlot = -1;
+        returnTickCounter = 0;
         aimDrift.reset();
     }
 }
