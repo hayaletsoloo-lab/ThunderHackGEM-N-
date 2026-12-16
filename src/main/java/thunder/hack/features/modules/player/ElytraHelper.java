@@ -13,6 +13,7 @@ import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
 import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.events.impl.PlayerUpdateEvent;
+import thunder.hack.features.modules.combat.Aura;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.movement.ElytraTarget;
 import thunder.hack.injection.accesors.IClientWorldMixin;
