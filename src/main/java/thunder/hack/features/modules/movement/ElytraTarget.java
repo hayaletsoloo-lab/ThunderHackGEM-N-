@@ -10,7 +10,6 @@ import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import thunder.hack.core.Managers;
@@ -31,8 +30,6 @@ public class ElytraTarget extends Module {
     public final Setting<ColorSetting> boxColor = new Setting<>("BoxColor", new ColorSetting(new Color(0, 140, 255, 120).getRGB()));
     public final Setting<Float> distanceInFront = new Setting<>("DistanceInFront", 2.5f, 0.0f, 20.0f);
     public final Setting<Float> distance = new Setting<>("Distance", 100.0f, 10.0f, 400.0f);
-    public final Setting<Boolean> aimAssist = new Setting<>("AimAssist", true);
-    public final Setting<Float> maxYawStep = new Setting<>("MaxYawStep", 28.0f, 1.0f, 90.0f, v -> aimAssist.getValue());
     public final Setting<Boolean> autoFirework = new Setting<>("AutoFirework", true);
     public final Setting<Integer> fireworkDelay = new Setting<>("FireworkDelay", 1100, 200, 5000, v -> autoFirework.getValue());
 
@@ -87,7 +84,6 @@ public class ElytraTarget extends Module {
             Vec3d rawPos = getSmartTargetPosition(target, distanceInFront.getValue());
             float spread = isInFrontOfTarget(target) ? 0.25f : 0.65f;
             predictedPos = aimDrift.update(target, spread, 0.06f, rawPos);
-            applyElytraRotation(predictedPos);
             useFireworkIfNeeded();
         } else {
             predictedPos = null;
@@ -126,18 +122,6 @@ public class ElytraTarget extends Module {
         }
         Vec3d frontPos = entityPos.add(horizontalLook.multiply(frontDist));
         return new Vec3d(frontPos.x, centerY, frontPos.z);
-    }
-
-    private void applyElytraRotation(Vec3d pos) {
-        if (!aimAssist.getValue() || pos == null || mc.player == null || !mc.player.isFallFlying()) {
-            return;
-        }
-        double dx = pos.x - mc.player.getX();
-        double dz = pos.z - mc.player.getZ();
-        float desiredYaw = MathHelper.wrapDegrees((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
-        if (ModuleManager.rotations != null) {
-            ModuleManager.rotations.applyBypassYaw(desiredYaw, maxYawStep.getValue());
-        }
     }
 
     private PlayerEntity findTarget() {
