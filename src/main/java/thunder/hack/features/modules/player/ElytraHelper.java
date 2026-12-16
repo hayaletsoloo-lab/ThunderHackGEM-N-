@@ -159,9 +159,9 @@ public class ElytraHelper extends Module {
         }
 
         boolean auraAttackingNow = ModuleManager.aura != null
-                && ModuleManager.aura.isEnabled()
-                && ModuleManager.aura.isAttackWindowActive();
-
+        && ModuleManager.aura.isEnabled()
+        && Aura.target != null;
+        
         if (keepFireworkSlot.getValue() && mc.player.isFallFlying() && pendingReturnSlot == -1 && !auraAttackingNow) {
             selectFireworkSlotNow();
         }
