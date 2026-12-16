@@ -72,7 +72,7 @@ public class Aura extends Module {
     public final Setting<Integer> fov = new Setting<>("FOV", 180, 1, 180);
     public final Setting<Mode> rotationMode = new Setting<>("RotationMode", Mode.Track);
     public final Setting<Integer> interactTicks = new Setting<>("InteractTicks", 3, 1, 10, v -> rotationMode.getValue() == Mode.Interact);
-    public final Setting<Switch> switchMode = new Setting<>("AutoWeapon", Switch.None);
+    public final Setting<Switch> switchMode = new Setting<>("AutoWeapon", Switch.Normal);
     public final Setting<Boolean> onlyWeapon = new Setting<>("OnlyWeapon", false, v -> switchMode.getValue() != Switch.Silent);
     public final Setting<BooleanSettingGroup> smartCrit = new Setting<>("SmartCrit", new BooleanSettingGroup(true));
     public final Setting<Boolean> onlySpace = new Setting<>("OnlyCrit", false).addToGroup(smartCrit);
@@ -220,18 +220,11 @@ public class Aura extends Module {
     }
 
     private boolean haveWeapon() {
-        if (onlyWeapon.getValue()) {
-            int preferredSlot = getPreferredAttackSlot();
-            if (preferredSlot != -1) {
-                return true;
-            }
-            Item handItem = mc.player.getMainHandStack().getItem();
-            return handItem instanceof SwordItem || handItem instanceof AxeItem || handItem instanceof TridentItem;
-        }
-        return true;
+        return mc.player != null;
     }
 
     private int getPreferredAttackSlot() {
+        if (mc.player == null) return -1;
         ElytraHelper helper = ElytraHelper.getInstance();
         int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
 
@@ -340,12 +333,8 @@ public class Aura extends Module {
     private int switchMethod() {
         ElytraHelper helper = ElytraHelper.getInstance();
         int fireworkSlot = (helper != null && helper.keepFireworkSlot.getValue()) ? helper.findFireworkHotbarSlot() : -1;
-
-        if (switchMode.getValue() == Switch.None) {
-            return fireworkSlot;
-        }
-
         int targetSlot = getPreferredAttackSlot();
+
         if (targetSlot < 0 || targetSlot > 8) {
             return fireworkSlot;
         }
@@ -466,7 +455,7 @@ public class Aura extends Module {
 
         if (predict.getValue()) {
             double dist = mc.player.distanceTo(target);
-            float factor = (float) MathHelper.clamp(dist * 0.08f * predictMultiplier.getValue(), 0.5, 8.0);
+            float factor = (float) MathHelper.clamp(dist * 0.08f * predictMultiplier.getValue(), 0.5f, 8.0f);
             Vec3d vel = target.getVelocity();
             Vec3d delta = new Vec3d(
                     (target.getX() - target.prevX) * 0.65 + vel.x * 0.35,
@@ -982,4 +971,4 @@ public class Aura extends Module {
             return z;
         }
     }
-    }
+}
