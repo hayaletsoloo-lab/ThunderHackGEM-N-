@@ -41,6 +41,7 @@ import thunder.hack.events.impl.PlayerUpdateEvent;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.client.ClientSettings;
 import thunder.hack.features.modules.client.HudEditor;
+import thunder.hack.features.modules.player.ElytraHelper;
 import thunder.hack.gui.notification.Notification;
 import thunder.hack.injection.accesors.ILivingEntity;
 import thunder.hack.setting.Setting;
@@ -53,7 +54,6 @@ import thunder.hack.utility.math.MathUtility;
 import thunder.hack.utility.player.InteractionUtility;
 import thunder.hack.utility.player.InventoryUtility;
 import thunder.hack.utility.player.PlayerUtility;
-import thunder.hack.utility.player.SearchInvResult;
 import thunder.hack.utility.render.Render2DEngine;
 import thunder.hack.utility.render.Render3DEngine;
 import thunder.hack.utility.render.animation.CaptureMark;
@@ -152,6 +152,7 @@ public class Aura extends Module {
     private boolean lookingAtHitbox;
     private int stealthWTapTicks = 0;
     private boolean stealthWTapEngaged = false;
+    private int auraInitialSlot = -1;
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
     private final AimDrift aimDrift = new AimDrift();
@@ -168,6 +169,15 @@ public class Aura extends Module {
 
     private float getWallRange() {
         return elytra.getValue() && mc.player != null && mc.player.isFallFlying() ? elytraWallRange.getValue() : wallRange.getValue();
+    }
+
+    public boolean isAttackWindowActive() {
+        if (target == null || mc.player == null || mc.world == null) return false;
+        boolean readyForAttack = lookingAtHitbox || skipRayTraceCheck();
+        boolean cooldownReady = oldDelay.getValue().isEnabled()
+                ? hitTicks <= 0
+                : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
+        return readyForAttack && cooldownReady;
     }
 
     public void auraLogic() {
@@ -210,14 +220,29 @@ public class Aura extends Module {
     }
 
     private boolean haveWeapon() {
-        Item handItem = mc.player.getMainHandStack().getItem();
         if (onlyWeapon.getValue()) {
-            if (switchMode.getValue() == Switch.None) {
-                return handItem instanceof SwordItem || handItem instanceof AxeItem || handItem instanceof TridentItem;
+            int preferredSlot = getPreferredAttackSlot();
+            if (preferredSlot != -1) {
+                return true;
             }
-            return InventoryUtility.getSwordHotBar().found() || InventoryUtility.getAxeHotBar().found();
+            Item handItem = mc.player.getMainHandStack().getItem();
+            return handItem instanceof SwordItem || handItem instanceof AxeItem || handItem instanceof TridentItem;
         }
         return true;
+    }
+
+    private int getPreferredAttackSlot() {
+        ElytraHelper helper = ElytraHelper.getInstance();
+        int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
+
+        if (helper != null && helper.getSavedLastSlot() >= 0 && helper.getSavedLastSlot() <= 8 && helper.getSavedLastSlot() != fwSlot) {
+            return helper.getSavedLastSlot();
+        }
+        if (auraInitialSlot >= 0 && auraInitialSlot <= 8 && auraInitialSlot != fwSlot) {
+            return auraInitialSlot;
+        }
+        int current = mc.player.getInventory().selectedSlot;
+        return (current != fwSlot) ? current : -1;
     }
 
     private boolean skipRayTraceCheck() {
@@ -227,17 +252,15 @@ public class Aura extends Module {
     }
 
     public void attack() {
-        int prevSlot = switchMethod();
+        int returnSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
         triggerStealthWTap();
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-        if (prevSlot != -1) {
-            if (switchMode.getValue() == Switch.Silent) {
-                InventoryUtility.switchToSilent(prevSlot);
-            } else {
-                InventoryUtility.switchTo(prevSlot);
-            }
+
+        if (returnSlot != -1 && mc.player.getInventory().selectedSlot != returnSlot) {
+            mc.player.getInventory().selectedSlot = returnSlot;
+            sendPacket(new UpdateSelectedSlotC2SPacket(returnSlot));
         }
     }
 
@@ -315,17 +338,25 @@ public class Aura extends Module {
     }
 
     private int switchMethod() {
-        int prevSlot = -1;
-        SearchInvResult swordResult = InventoryUtility.getSwordHotBar();
-        if (swordResult.found() && switchMode.getValue() != Switch.None) {
-            if (switchMode.getValue() == Switch.Silent) {
-                prevSlot = mc.player.getInventory().selectedSlot;
-                swordResult.switchToSilent();
-            } else {
-                swordResult.switchTo();
-            }
+        ElytraHelper helper = ElytraHelper.getInstance();
+        int fireworkSlot = (helper != null && helper.keepFireworkSlot.getValue()) ? helper.findFireworkHotbarSlot() : -1;
+
+        if (switchMode.getValue() == Switch.None) {
+            return fireworkSlot;
         }
-        return prevSlot;
+
+        int targetSlot = getPreferredAttackSlot();
+        if (targetSlot < 0 || targetSlot > 8) {
+            return fireworkSlot;
+        }
+
+        int prevSlot = mc.player.getInventory().selectedSlot;
+        if (prevSlot != targetSlot) {
+            mc.player.getInventory().selectedSlot = targetSlot;
+            sendPacket(new UpdateSelectedSlotC2SPacket(targetSlot));
+        }
+
+        return fireworkSlot != -1 ? fireworkSlot : prevSlot;
     }
 
     private int getHitTicks() {
@@ -425,129 +456,96 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-                }
-      private boolean isInFrontOfTarget(Entity entity) {
-        if (mc.player == null || entity == null) return false;
+    }
+        public void calcRotations(boolean ready) {
+        if (target == null) {
+            return;
+        }
+        Vec3d targetVec;
+        boolean inFront = isInFrontOf(target);
+
+        if (predict.getValue()) {
+            double dist = mc.player.distanceTo(target);
+            float factor = MathHelper.clamp(dist * 0.08f * predictMultiplier.getValue(), 0.5f, 8.0f);
+            Vec3d vel = target.getVelocity();
+            Vec3d delta = new Vec3d(
+                    (target.getX() - target.prevX) * 0.65 + vel.x * 0.35,
+                    (target.getY() - target.prevY) * 0.50 + vel.y * 0.50,
+                    (target.getZ() - target.prevZ) * 0.65 + vel.z * 0.35
+            );
+            Vec3d baseCenter = target.getPos().add(0.0, target.getEyeHeight(target.getPose()) * 0.65, 0.0);
+            Vec3d rawPredict = baseCenter.add(delta.multiply(factor));
+            float driftSpread = inFront ? 0.25f : 0.65f;
+            targetVec = aimDrift.update(target, driftSpread, 0.06f, rawPredict);
+        } else {
+            Vec3d baseLook = getLegitLook(target);
+            float driftSpread = inFront ? 0.25f : 0.65f;
+            targetVec = aimDrift.update(target, driftSpread, 0.06f, baseLook);
+        }
+
+        float[] aim = PlayerManager.calcAngle(targetVec);
+        float targetYaw = aim[0];
+        float targetPitch = aim[1];
+
+        if (ready && !inFront) {
+            float snapBlend = 0.38f;
+            targetYaw = MathHelper.lerpAngleDegrees(snapBlend, rotationYaw, targetYaw);
+            targetPitch = MathHelper.lerp(snapBlend, rotationPitch, targetPitch);
+        }
+
+        float yawDiff = MathHelper.wrapDegrees(targetYaw - rotationYaw);
+        float pitchDiff = targetPitch - rotationPitch;
+
+        float baseYawStep = MathUtility.random(minYawStep.getValue().floatValue(), maxYawStep.getValue().floatValue());
+        if (inFront) {
+            baseYawStep *= 0.85f;
+        }
+        if (accelerateOnHit.getValue() == AccelerateOnHit.Yaw || accelerateOnHit.getValue() == AccelerateOnHit.Both) {
+            if (hitTicks > 0) {
+                baseYawStep *= 1.25f;
+            }
+        }
+
+        float clampedYaw = MathHelper.clamp(yawDiff, -baseYawStep, baseYawStep);
+        rotationYaw = MathHelper.wrapDegrees(rotationYaw + clampedYaw);
+
+        float pitchStep = ready ? Math.max(aimedPitchStep.getValue(), maxPitchStep.getValue() * 0.6f) : maxPitchStep.getValue();
+        if (accelerateOnHit.getValue() == AccelerateOnHit.Pitch || accelerateOnHit.getValue() == AccelerateOnHit.Both) {
+            if (hitTicks > 0) {
+                pitchStep *= pitchAccelerate.getValue();
+            }
+        }
+        pitchAcceleration = MathHelper.clamp(pitchAcceleration * pitchAccelerate.getValue(), 1.0f, 3.0f);
+        float clampedPitch = MathHelper.clamp(pitchDiff, -pitchStep, pitchStep);
+        rotationPitch = MathHelper.clamp(rotationPitch + clampedPitch, -90.0f, 90.0f);
+
+        lookingAtHitbox = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue());
+        if (visualTurn.getValue() && mc.player != null) {
+            mc.player.setYaw(rotationYaw);
+            mc.player.setPitch(rotationPitch);
+        }
+    }
+
+    private boolean isInFrontOf(Entity entity) {
+        if (mc.player == null || entity == null) {
+            return false;
+        }
         Vec3d toPlayer = new Vec3d(mc.player.getX() - entity.getX(), 0.0, mc.player.getZ() - entity.getZ());
-        if (toPlayer.lengthSquared() < 1.0E-6) return true;
+        if (toPlayer.lengthSquared() < 1.0E-6) {
+            return true;
+        }
         toPlayer = toPlayer.normalize();
 
         Vec3d forward = new Vec3d(entity.getRotationVector().x, 0.0, entity.getRotationVector().z);
         if (forward.lengthSquared() < 1.0E-6) {
             forward = new Vec3d(entity.getX() - entity.prevX, 0.0, entity.getZ() - entity.prevZ);
         }
-        if (forward.lengthSquared() < 1.0E-6) return false;
+        if (forward.lengthSquared() < 1.0E-6) {
+            return false;
+        }
         forward = forward.normalize();
 
         return forward.dotProduct(toPlayer) > 0.35;
-    }
-
-    private Vec3d computeAimPoint(Entity currentTarget, boolean inFront) {
-        double centerY = currentTarget.getY() + (currentTarget.getEyeHeight(currentTarget.getPose()) * 0.65);
-        if (inFront) {
-            return new Vec3d(currentTarget.getX(), centerY, currentTarget.getZ());
-        }
-        if (predict.getValue()) {
-            double motionX = currentTarget.getX() - currentTarget.prevX;
-            double motionY = currentTarget.getY() - currentTarget.prevY;
-            double motionZ = currentTarget.getZ() - currentTarget.prevZ;
-            return new Vec3d(
-                    currentTarget.getX() + motionX * predictMultiplier.getValue(),
-                    currentTarget.getY() + motionY * predictMultiplier.getValue() + (currentTarget.getEyeHeight(currentTarget.getPose()) * 0.55),
-                    currentTarget.getZ() + motionZ * predictMultiplier.getValue()
-            );
-        }
-        return mc.player.isFallFlying()
-                ? new Vec3d(currentTarget.getX(), centerY, currentTarget.getZ())
-                : getLegitLook(currentTarget);
-    }
-
-    private void calcRotations(boolean ready) {
-        if (ready) {
-            trackticks = (mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1.0, 0.0)).iterator().hasNext() ? 1 : interactTicks.getValue());
-        } else if (trackticks > 0) {
-            trackticks--;
-        }
-
-        if (target == null)
-            return;
-
-        boolean inFront = isInFrontOfTarget(target);
-        Vec3d targetVec = computeAimPoint(target, inFront);
-        if (targetVec == null)
-            return;
-
-        float driftSpread = inFront ? 0.25f : 0.95f;
-        float driftStep = inFront ? 0.10f : 0.08f;
-        targetVec = aimDrift.update(target, driftSpread, driftStep, targetVec);
-
-        pitchAcceleration = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange() + aimRange.getValue(), getRange() + aimRange.getValue(), rayTrace.getValue())
-                ? aimedPitchStep.getValue() : pitchAcceleration < maxPitchStep.getValue() ? pitchAcceleration * pitchAccelerate.getValue() : maxPitchStep.getValue();
-
-        float wallOffset = (wallsBypass.is(WallsBypass.V2) && !ready && !mc.player.canSee(target)) ? 6.0f : 0f;
-        double eyeY = mc.player.getPos().y + mc.player.getEyeHeight(mc.player.getPose());
-        double diffX = targetVec.x - mc.player.getX();
-        double diffY = targetVec.y - eyeY;
-        double diffZ = targetVec.z - mc.player.getZ();
-        double horizDist = Math.sqrt(diffX * diffX + diffZ * diffZ);
-
-        float delta_yaw = MathHelper.wrapDegrees((float) MathHelper.wrapDegrees(Math.toDegrees(Math.atan2(diffZ, diffX)) - 90.0) - rotationYaw) + wallOffset;
-        float delta_pitch = (float) (-Math.toDegrees(Math.atan2(diffY, horizDist))) - rotationPitch;
-
-        boolean cooldownReady = oldDelay.getValue().isEnabled()
-                ? hitTicks <= 0
-                : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
-        boolean softSnapActive = ready && cooldownReady && !lookingAtHitbox;
-
-        float yawStep = rotationMode.getValue() != Mode.Track
-                ? 40f
-                : MathUtility.random(Math.min(minYawStep.getValue(), 45), Math.min(maxYawStep.getValue(), 55));
-        float pitchStep = rotationMode.getValue() != Mode.Track
-                ? 22f
-                : Managers.PLAYER.ticksElytraFlying > 5
-                ? 40f
-                : (Math.min(pitchAcceleration, 12f) + MathUtility.random(-0.6f, 0.6f));
-
-        if (ready) {
-            switch (accelerateOnHit.getValue()) {
-                case Yaw -> yawStep = Math.max(yawStep, 50f);
-                case Pitch -> pitchStep = Math.max(pitchStep, 20f);
-                case Both -> {
-                    yawStep = Math.max(yawStep, 50f);
-                    pitchStep = Math.max(pitchStep, 20f);
-                }
-            }
-        }
-
-        if (softSnapActive) {
-            yawStep = Math.max(yawStep, Math.min(Math.abs(delta_yaw) * 0.72f, 68f));
-            pitchStep = Math.max(pitchStep, Math.min(Math.abs(delta_pitch) * 0.65f, 28f));
-        }
-
-        float deltaYaw = MathHelper.clamp(delta_yaw, -yawStep, yawStep);
-        float deltaPitch = MathHelper.clamp(delta_pitch, -pitchStep, pitchStep);
-
-        float newYaw = MathHelper.wrapDegrees(rotationYaw + deltaYaw);
-        float newPitch = MathHelper.clamp(rotationPitch + deltaPitch, -90.0F, 90.0F);
-
-        double gcdFix = Math.pow(mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2, 3.0) * 1.2;
-
-        if (trackticks > 0 || rotationMode.getValue() == Mode.Track) {
-            rotationYaw = (float) (newYaw - MathHelper.wrapDegrees(newYaw - rotationYaw) % gcdFix);
-            rotationPitch = (float) (newPitch - (newPitch - rotationPitch) % gcdFix);
-        } else {
-            rotationYaw = mc.player.getYaw();
-            rotationPitch = mc.player.getPitch();
-        }
-
-        if (!rotationMode.is(Mode.Grim)) {
-            ModuleManager.rotations.fixRotation = rotationYaw;
-        }
-        lookingAtHitbox = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue());
-        if (visualTurn.getValue()) {
-            mc.player.headYaw = rotationYaw;
-            mc.player.bodyYaw = rotationYaw;
-        }
     }
         @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
@@ -647,6 +645,13 @@ public class Aura extends Module {
         rotationYaw = mc.player.getYaw();
         rotationPitch = mc.player.getPitch();
         delayTimer.reset();
+
+        if (mc.player != null) {
+            ElytraHelper helper = ElytraHelper.getInstance();
+            int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
+            int currentSlot = mc.player.getInventory().selectedSlot;
+            auraInitialSlot = (currentSlot != fwSlot) ? currentSlot : (helper != null ? helper.getSavedLastSlot() : -1);
+        }
     }
 
     @Override
@@ -977,4 +982,4 @@ public class Aura extends Module {
             return z;
         }
     }
-}
+    }
