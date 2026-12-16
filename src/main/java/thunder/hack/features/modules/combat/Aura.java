@@ -184,6 +184,9 @@ public class Aura extends Module {
         handleKill();
         updateTarget();
         if (target == null) {
+            if (ModuleManager.rotations != null) {
+                ModuleManager.rotations.resetAuraSync();
+            }
             return;
         }
         boolean readyForAttack;
@@ -467,6 +470,9 @@ public class Aura extends Module {
         rotationPitch = MathHelper.clamp(rotationPitch + clampedPitch, -90.0f, 90.0f);
 
         lookingAtHitbox = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue());
+        if (ModuleManager.rotations != null && rotationMode.getValue() != Mode.None) {
+            ModuleManager.rotations.syncFromAura(rotationYaw, baseYawStep);
+        }
         if (visualTurn.getValue() && mc.player != null) {
             mc.player.setYaw(rotationYaw);
             mc.player.setPitch(rotationPitch);
@@ -589,6 +595,9 @@ public class Aura extends Module {
         rotationMotion = Vec3d.ZERO;
         rotationYaw = mc.player.getYaw();
         rotationPitch = mc.player.getPitch();
+        if (ModuleManager.rotations != null) {
+            ModuleManager.rotations.resetAuraSync();
+        }
         delayTimer.reset();
 
         if (mc.player != null) {
@@ -622,8 +631,11 @@ public class Aura extends Module {
         aimDrift.reset();
         subtleWTapTicks = 0;
         subtleWTapActive = false;
-    }
-            public float getSquaredRotateDistance() {
+        if (ModuleManager.rotations != null) {
+            ModuleManager.rotations.resetAuraSync();
+        }
+             }
+        public float getSquaredRotateDistance() {
         float dst = getRange();
         dst += aimRange.getValue();
         if (mc.player.isFallFlying() || (target instanceof PlayerEntity pl && pl.isFallFlying())) {
@@ -923,4 +935,4 @@ public class Aura extends Module {
             return z;
         }
     }
-}
+            }
