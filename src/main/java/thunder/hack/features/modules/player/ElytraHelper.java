@@ -22,6 +22,9 @@ public class ElytraHelper extends Module {
     public final Setting<Integer> fireworkDelay = new Setting<>("FireworkDelay", 1100, 150, 3500);
     public final Setting<Integer> delayJitter = new Setting<>("DelayJitter", 150, 0, 1000);
     public final Setting<Boolean> delay = new Setting<>("Delay", true);
+    public final Setting<Integer> legitReturnTicks = new Setting<>("LegitReturnTicks", 1, 0, 10);
+    public final Setting<Boolean> keepFireworkSlot = new Setting<>("KeepFireworkSlot", true);
+    public final Setting<Boolean> swing = new Setting<>("Swing", true);
 
     public enum FireworkMode {
         Legit,
@@ -46,6 +49,19 @@ public class ElytraHelper extends Module {
             INSTANCE = new ElytraHelper();
         }
         return INSTANCE;
+    }
+
+    public String getFireWorkMode() {
+        return fireworkMode.getValue().name();
+    }
+
+    public boolean isSwingEnabled() {
+        return swing.getValue();
+    }
+
+    public void markFireworkUsed() {
+        fireworkTimer.reset();
+        nextEffectiveDelayMs = computeBypassDelayMs();
     }
 
     public int getSavedLastSlot() {
@@ -98,10 +114,8 @@ public class ElytraHelper extends Module {
 
     private boolean isCritWindowLikelyBlocked() {
         if (mc.player == null) return false;
-        // Düşme/kritik vuruş penceresine çok yakın veya kritik cooldown aktifken çakışmayı azalt
         float attackProgress = mc.player.getAttackCooldownProgress(0.5f);
-        boolean nearCritHit = attackProgress > 0.85f && !mc.player.isOnGround() && mc.player.fallDistance > 0.0f;
-        return nearCritHit;
+        return attackProgress > 0.85f && !mc.player.isOnGround() && mc.player.fallDistance > 0.0f;
     }
 
     @Override
@@ -134,7 +148,6 @@ public class ElytraHelper extends Module {
 
         boolean combatWindow = isCombatReadyForWeaponSwap();
 
-        // Legit modda hedef mesafesine girip rotasyon tutturulduğunda geçerli son slota (silah/eşya) geç
         if (fireworkMode.getValue() == FireworkMode.Legit && combatWindow) {
             pendingReturnSlot = -1;
             returnTickCounter = 0;
@@ -202,17 +215,19 @@ public class ElytraHelper extends Module {
             if (mc.interactionManager != null) {
                 mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
             }
-            mc.player.swingHand(Hand.MAIN_HAND);
+            if (swing.getValue()) {
+                mc.player.swingHand(Hand.MAIN_HAND);
+            }
 
+            int configuredTicks = Math.max(1, legitReturnTicks.getValue());
             if (isValidLastSlot(savedLastSlot) && mc.player.getInventory().selectedSlot != savedLastSlot) {
                 pendingReturnSlot = savedLastSlot;
-                returnTickCounter = delay.getValue() ? Math.max(1, Math.round(MathUtility.random(1.0f, 2.0f))) : 1;
+                returnTickCounter = delay.getValue() ? Math.max(1, Math.round(MathUtility.random(1.0f, (float) configuredTicks))) : configuredTicks;
             } else if (isValidLastSlot(oldSlot) && mc.player.getInventory().selectedSlot != oldSlot) {
                 pendingReturnSlot = oldSlot;
-                returnTickCounter = delay.getValue() ? Math.max(1, Math.round(MathUtility.random(1.0f, 2.0f))) : 1;
+                returnTickCounter = delay.getValue() ? Math.max(1, Math.round(MathUtility.random(1.0f, (float) configuredTicks))) : configuredTicks;
             }
         } else {
-            // Silent mod: istemci seçili slotunu değiştirmeden sunucu tarafında slot geçişi + etkileşim + geri dönüş
             int syncSlot = isValidLastSlot(oldSlot) ? oldSlot : (isValidLastSlot(savedLastSlot) ? savedLastSlot : oldSlot);
             if (fireworkSlot != syncSlot) {
                 mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(fireworkSlot));
@@ -221,13 +236,14 @@ public class ElytraHelper extends Module {
                 int sequence = pendingUpdateManager.getSequence();
                 mc.getNetworkHandler().sendPacket(new PlayerInteractItemC2SPacket(Hand.MAIN_HAND, sequence, mc.player.getYaw(), mc.player.getPitch()));
             }
-            mc.getNetworkHandler().sendPacket(new HandSwingC2SPacket(Hand.MAIN_HAND));
+            if (swing.getValue()) {
+                mc.getNetworkHandler().sendPacket(new HandSwingC2SPacket(Hand.MAIN_HAND));
+            }
             if (fireworkSlot != syncSlot && syncSlot >= 0 && syncSlot <= 8) {
                 mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(syncSlot));
             }
         }
 
-        fireworkTimer.reset();
-        nextEffectiveDelayMs = computeBypassDelayMs();
+        markFireworkUsed();
     }
 }
