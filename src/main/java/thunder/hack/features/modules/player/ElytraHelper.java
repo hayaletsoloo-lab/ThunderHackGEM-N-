@@ -19,11 +19,9 @@ import thunder.hack.utility.math.MathUtility;
 public class ElytraHelper extends Module {
     public final Setting<Boolean> autoFirework = new Setting<>("AutoFirework", true);
     public final Setting<FireworkMode> fireworkMode = new Setting<>("FireworkMode", FireworkMode.Legit);
-    public final Setting<Integer> fireworkDelay = new Setting<>("FireworkDelay", 1100, 150, 3500);
-    public final Setting<Integer> delayJitter = new Setting<>("DelayJitter", 150, 0, 1000);
+    public final Setting<Integer> fireworkDelay = new Setting<>("FireworkDelay", 800, 150, 3500);
+    public final Setting<Integer> delayJitter = new Setting<>("DelayJitter", 100, 0, 1000);
     public final Setting<Boolean> delay = new Setting<>("Delay", true);
-    public final Setting<Integer> legitReturnTicks = new Setting<>("LegitReturnTicks", 1, 0, 10);
-    public final Setting<Boolean> keepFireworkSlot = new Setting<>("KeepFireworkSlot", true);
     public final Setting<Boolean> swing = new Setting<>("Swing", true);
 
     public enum FireworkMode {
@@ -33,11 +31,8 @@ public class ElytraHelper extends Module {
 
     private static ElytraHelper INSTANCE;
     private final Timer fireworkTimer = new Timer();
-    private long nextEffectiveDelayMs = 1100L;
-    private int pendingReturnSlot = -1;
-    private int returnTickCounter = 0;
+    private long nextEffectiveDelayMs = 800L;
     private int savedLastSlot = -1;
-    private boolean combatSwapActive = false;
 
     public ElytraHelper() {
         super("ElytraHelper", Category.PLAYER);
@@ -96,6 +91,14 @@ public class ElytraHelper extends Module {
         return -1;
     }
 
+    public boolean isFireworkOnCooldown() {
+        if (mc.player == null) return false;
+        if (mc.player.getItemCooldownManager().isCoolingDown(Items.FIREWORK_ROCKET)) {
+            return true;
+        }
+        return !fireworkTimer.passedMs(nextEffectiveDelayMs);
+    }
+
     private long computeBypassDelayMs() {
         long base = Math.max(50L, fireworkDelay.getValue().longValue());
         if (!delay.getValue() || delayJitter.getValue() <= 0) {
@@ -105,36 +108,26 @@ public class ElytraHelper extends Module {
         return Math.max(50L, base + Math.round(jitter));
     }
 
-    private boolean isCombatReadyForWeaponSwap() {
-        if (ModuleManager.aura == null || !ModuleManager.aura.isEnabled()) {
-            return false;
-        }
-        return ModuleManager.aura.isAttackWindowActive();
+    private boolean isAuraActive() {
+        return ModuleManager.aura != null && ModuleManager.aura.isEnabled();
     }
 
-    private boolean isCritWindowLikelyBlocked() {
-        if (mc.player == null) return false;
-        float attackProgress = mc.player.getAttackCooldownProgress(0.5f);
-        return attackProgress > 0.85f && !mc.player.isOnGround() && mc.player.fallDistance > 0.0f;
+    private void setHotbarSlotSynced(int slot) {
+        if (mc.player == null || mc.getNetworkHandler() == null) return;
+        if (slot < 0 || slot > 8) return;
+        if (mc.player.getInventory().selectedSlot != slot) {
+            mc.player.getInventory().selectedSlot = slot;
+            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+        }
     }
 
     @Override
     public void onEnable() {
         fireworkTimer.reset();
-        pendingReturnSlot = -1;
-        returnTickCounter = 0;
-        combatSwapActive = false;
         nextEffectiveDelayMs = computeBypassDelayMs();
         if (mc.player != null) {
             updateLastSlotIfValid(mc.player.getInventory().selectedSlot);
         }
-    }
-
-    @Override
-    public void onDisable() {
-        pendingReturnSlot = -1;
-        returnTickCounter = 0;
-        combatSwapActive = false;
     }
 
     @EventHandler
@@ -146,38 +139,11 @@ public class ElytraHelper extends Module {
         int currentSlot = mc.player.getInventory().selectedSlot;
         updateLastSlotIfValid(currentSlot);
 
-        boolean combatWindow = isCombatReadyForWeaponSwap();
-
-        if (fireworkMode.getValue() == FireworkMode.Legit && combatWindow) {
-            pendingReturnSlot = -1;
-            returnTickCounter = 0;
-            if (isValidLastSlot(savedLastSlot) && mc.player.getInventory().selectedSlot != savedLastSlot) {
-                mc.player.getInventory().selectedSlot = savedLastSlot;
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(savedLastSlot));
-                combatSwapActive = true;
-            }
+        if (isAuraActive()) {
             return;
-        } else if (combatSwapActive && !combatWindow) {
-            combatSwapActive = false;
         }
 
-        if (pendingReturnSlot != -1) {
-            if (combatWindow) {
-                return;
-            }
-            if (returnTickCounter > 0) {
-                returnTickCounter--;
-            } else {
-                int targetSlot = pendingReturnSlot;
-                pendingReturnSlot = -1;
-                if (isValidLastSlot(targetSlot) && mc.player.getInventory().selectedSlot != targetSlot) {
-                    mc.player.getInventory().selectedSlot = targetSlot;
-                    mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(targetSlot));
-                }
-            }
-        }
-
-        if (autoFirework.getValue() && mc.player.isFallFlying() && pendingReturnSlot == -1 && !combatWindow) {
+        if (autoFirework.getValue() && mc.player.isFallFlying()) {
             useFirework();
         }
     }
@@ -186,16 +152,7 @@ public class ElytraHelper extends Module {
         if (mc.player == null || mc.world == null || mc.getNetworkHandler() == null) {
             return;
         }
-        if (!mc.player.isFallFlying()) {
-            return;
-        }
-        if (isCombatReadyForWeaponSwap()) {
-            return;
-        }
-        if (fireworkMode.getValue() == FireworkMode.Silent && isCritWindowLikelyBlocked()) {
-            return;
-        }
-        if (!fireworkTimer.passedMs(nextEffectiveDelayMs)) {
+        if (isAuraActive() || !mc.player.isFallFlying() || isFireworkOnCooldown()) {
             return;
         }
 
@@ -208,24 +165,15 @@ public class ElytraHelper extends Module {
         updateLastSlotIfValid(oldSlot);
 
         if (fireworkMode.getValue() == FireworkMode.Legit) {
-            if (oldSlot != fireworkSlot) {
-                mc.player.getInventory().selectedSlot = fireworkSlot;
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(fireworkSlot));
-            }
+            setHotbarSlotSynced(fireworkSlot);
             if (mc.interactionManager != null) {
                 mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
             }
             if (swing.getValue()) {
                 mc.player.swingHand(Hand.MAIN_HAND);
             }
-
-            int configuredTicks = Math.max(1, legitReturnTicks.getValue());
             if (isValidLastSlot(savedLastSlot) && mc.player.getInventory().selectedSlot != savedLastSlot) {
-                pendingReturnSlot = savedLastSlot;
-                returnTickCounter = delay.getValue() ? Math.max(1, Math.round(MathUtility.random(1.0f, (float) configuredTicks))) : configuredTicks;
-            } else if (isValidLastSlot(oldSlot) && mc.player.getInventory().selectedSlot != oldSlot) {
-                pendingReturnSlot = oldSlot;
-                returnTickCounter = delay.getValue() ? Math.max(1, Math.round(MathUtility.random(1.0f, (float) configuredTicks))) : configuredTicks;
+                setHotbarSlotSynced(savedLastSlot);
             }
         } else {
             int syncSlot = isValidLastSlot(oldSlot) ? oldSlot : (isValidLastSlot(savedLastSlot) ? savedLastSlot : oldSlot);
