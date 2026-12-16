@@ -13,8 +13,8 @@ import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
 import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.events.impl.PlayerUpdateEvent;
-import thunder.hack.features.modules.combat.Aura;
 import thunder.hack.features.modules.Module;
+import thunder.hack.features.modules.combat.Aura;
 import thunder.hack.features.modules.movement.ElytraTarget;
 import thunder.hack.injection.accesors.IClientWorldMixin;
 import thunder.hack.setting.Setting;
@@ -160,9 +160,9 @@ public class ElytraHelper extends Module {
         }
 
         boolean auraAttackingNow = ModuleManager.aura != null
-        && ModuleManager.aura.isEnabled()
-        && Aura.target != null;
-        
+                && ModuleManager.aura.isEnabled()
+                && ModuleManager.aura.isAttackWindowActive();
+
         if (keepFireworkSlot.getValue() && mc.player.isFallFlying() && pendingReturnSlot == -1 && !auraAttackingNow) {
             selectFireworkSlotNow();
         }
