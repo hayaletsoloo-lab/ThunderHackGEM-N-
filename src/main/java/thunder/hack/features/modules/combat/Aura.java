@@ -466,7 +466,7 @@ public class Aura extends Module {
 
         if (predict.getValue()) {
             double dist = mc.player.distanceTo(target);
-            float factor = MathHelper.clamp(dist * 0.08f * predictMultiplier.getValue(), 0.5f, 8.0f);
+            float factor = (float) MathHelper.clamp(dist * 0.08f * predictMultiplier.getValue(), 0.5, 8.0);
             Vec3d vel = target.getVelocity();
             Vec3d delta = new Vec3d(
                     (target.getX() - target.prevX) * 0.65 + vel.x * 0.35,
