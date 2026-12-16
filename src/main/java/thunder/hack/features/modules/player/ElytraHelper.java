@@ -21,13 +21,14 @@ import thunder.hack.utility.Timer;
 import thunder.hack.utility.player.InventoryUtility;
 
 public class ElytraHelper extends Module {
-    public final Setting<FireworkMode> fireworkMode = new Setting<>("FireworkMode", FireworkMode.Silent);
+    public final Setting<FireworkMode> fireworkMode = new Setting<>("FireworkMode", FireworkMode.Legit);
+    public final Setting<Boolean> keepFireworkSlot = new Setting<>("KeepFireworkSlot", true);
     public final Setting<Boolean> autoFirework = new Setting<>("AutoFirework", true);
     public final Setting<Boolean> swing = new Setting<>("Swing", true);
     public final Setting<Boolean> autoTakeOff = new Setting<>("AutoTakeOff", false);
     public final Setting<Boolean> fireWorkOnStart = new Setting<>("FireworkOnStart", true, v -> autoTakeOff.getValue());
     public final Setting<Integer> fireworkDelay = new Setting<>("FireworkDelay", 1100, 200, 3000);
-    public final Setting<Integer> legitReturnTicks = new Setting<>("LegitReturnTicks", 2, 0, 10, v -> fireworkMode.getValue() == FireworkMode.Legit);
+    public final Setting<Integer> legitReturnTicks = new Setting<>("LegitReturnTicks", 1, 0, 10, v -> fireworkMode.getValue() == FireworkMode.Legit);
     public final Setting<Boolean> autoSwapElytra = new Setting<>("AutoSwapElytra", false);
 
     public enum FireworkMode {
@@ -38,6 +39,7 @@ public class ElytraHelper extends Module {
     private final Timer fireworkTimer = new Timer();
     private int pendingReturnSlot = -1;
     private int returnTickCounter = 0;
+    private int savedLastSlot = -1;
 
     public ElytraHelper() {
         super("ElytraHelper", Category.PLAYER);
@@ -59,6 +61,36 @@ public class ElytraHelper extends Module {
         return swing.getValue();
     }
 
+    public int getSavedLastSlot() {
+        return savedLastSlot;
+    }
+
+    public void updateLastSlotIfValid(int slot) {
+        int fwSlot = findFireworkHotbarSlot();
+        if (slot >= 0 && slot <= 8 && slot != fwSlot) {
+            savedLastSlot = slot;
+        }
+    }
+
+    public int findFireworkHotbarSlot() {
+        if (mc.player == null) return -1;
+        for (int i = 0; i < 9; i++) {
+            if (mc.player.getInventory().getStack(i).getItem() == Items.FIREWORK_ROCKET) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public void selectFireworkSlotNow() {
+        if (mc.player == null || mc.getNetworkHandler() == null) return;
+        int fireworkSlot = findFireworkHotbarSlot();
+        if (fireworkSlot != -1 && mc.player.getInventory().selectedSlot != fireworkSlot) {
+            mc.player.getInventory().selectedSlot = fireworkSlot;
+            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(fireworkSlot));
+        }
+    }
+
     public void markFireworkUsed() {
         fireworkTimer.reset();
     }
@@ -68,6 +100,12 @@ public class ElytraHelper extends Module {
         fireworkTimer.reset();
         pendingReturnSlot = -1;
         returnTickCounter = 0;
+        if (mc.player != null) {
+            int current = mc.player.getInventory().selectedSlot;
+            if (current != findFireworkHotbarSlot()) {
+                savedLastSlot = current;
+            }
+        }
     }
 
     @Override
@@ -81,6 +119,8 @@ public class ElytraHelper extends Module {
         if (mc.player == null || mc.world == null) {
             return;
         }
+
+        updateLastSlotIfValid(mc.player.getInventory().selectedSlot);
 
         if (pendingReturnSlot != -1) {
             if (returnTickCounter > 0) {
@@ -117,6 +157,14 @@ public class ElytraHelper extends Module {
         if (autoFirework.getValue() && mc.player.isFallFlying() && !elytraTargetControlling && pendingReturnSlot == -1) {
             useFirework(true);
         }
+
+        boolean auraAttackingNow = ModuleManager.aura != null
+                && ModuleManager.aura.isEnabled()
+                && ModuleManager.aura.isAttackWindowActive();
+
+        if (keepFireworkSlot.getValue() && mc.player.isFallFlying() && pendingReturnSlot == -1 && !auraAttackingNow) {
+            selectFireworkSlotNow();
+        }
     }
 
     public void useFirework(boolean respectDelay) {
@@ -136,6 +184,7 @@ public class ElytraHelper extends Module {
         }
 
         int oldSlot = mc.player.getInventory().selectedSlot;
+        updateLastSlotIfValid(oldSlot);
         boolean legit = "Legit".equalsIgnoreCase(getFireWorkMode());
 
         if (legit) {
@@ -149,7 +198,10 @@ public class ElytraHelper extends Module {
             if (isSwingEnabled()) {
                 mc.player.swingHand(Hand.MAIN_HAND);
             }
-            if (oldSlot != fireworkSlot) {
+            if (keepFireworkSlot.getValue()) {
+                pendingReturnSlot = fireworkSlot;
+                returnTickCounter = 0;
+            } else if (oldSlot != fireworkSlot) {
                 int delayTicks = legitReturnTicks.getValue();
                 if (delayTicks <= 0) {
                     mc.player.getInventory().selectedSlot = oldSlot;
@@ -171,23 +223,14 @@ public class ElytraHelper extends Module {
             if (isSwingEnabled()) {
                 mc.getNetworkHandler().sendPacket(new HandSwingC2SPacket(Hand.MAIN_HAND));
             }
-            if (oldSlot != fireworkSlot) {
-                mc.player.getInventory().selectedSlot = oldSlot;
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(oldSlot));
+            int returnSlot = keepFireworkSlot.getValue() ? fireworkSlot : oldSlot;
+            if (mc.player.getInventory().selectedSlot != returnSlot) {
+                mc.player.getInventory().selectedSlot = returnSlot;
+                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(returnSlot));
             }
         }
 
         fireworkTimer.reset();
-    }
-
-    private int findFireworkHotbarSlot() {
-        if (mc.player == null) return -1;
-        for (int i = 0; i < 9; i++) {
-            if (mc.player.getInventory().getStack(i).getItem() == Items.FIREWORK_ROCKET) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     private boolean isWearingElytra() {
