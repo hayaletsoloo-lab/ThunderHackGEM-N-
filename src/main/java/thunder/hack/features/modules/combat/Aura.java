@@ -194,16 +194,11 @@ public class Aura extends Module {
     // 1) Fişek cooldown'u bitmiş olmalı
     // 2) Rotasyon hedefe mutlaka bakmalı
     // 3) Rakip 3 blok (reach mesafesi) yakınlığında olmalı
-    private boolean canLeaveFireworkForAttack() {
-        if (target == null || mc.player == null) return false;
-
+        private boolean canLeaveFireworkForAttack() {
         ElytraHelper helper = ElytraHelper.getInstance();
-        boolean fireworkCooldownOver = helper == null || !helper.isFireworkOnCooldown();
-        boolean lookingAtTarget = isRotationLockedOnTarget();
-        boolean withinThreeBlocks = PlayerUtility.squaredDistanceFromEyes(target.getBoundingBox().getCenter()) <= (3.0 * 3.0);
+        return helper != null && helper.canSwitchFromFirework();
+        }
 
-        return fireworkCooldownOver && lookingAtTarget && withinThreeBlocks;
-    }
 
     public void auraLogic() {
         if (!haveWeapon()) {
