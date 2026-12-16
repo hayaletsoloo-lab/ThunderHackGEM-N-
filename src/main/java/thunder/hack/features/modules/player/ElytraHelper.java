@@ -22,6 +22,7 @@ public class ElytraHelper extends Module {
     public final Setting<Integer> fireworkDelay = new Setting<>("FireworkDelay", 800, 150, 3500);
     public final Setting<Integer> delayJitter = new Setting<>("DelayJitter", 100, 0, 1000);
     public final Setting<Boolean> delay = new Setting<>("Delay", true);
+    public final Setting<Integer> legitReturnTicks = new Setting<>("LegitReturnTicks", 1, 0, 10, v -> false);
     public final Setting<Boolean> swing = new Setting<>("Swing", true);
 
     public enum FireworkMode {
