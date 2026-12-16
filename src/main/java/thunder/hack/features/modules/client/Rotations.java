@@ -28,6 +28,31 @@ public class Rotations extends Module {
     private float prevYaw, prevPitch;
     private float lastBypassYaw;
 
+    // Aura'nin hesapladigi yaw degerini Rotations hareket duzeltmesiyle senkronize eder
+    public void syncFromAura(float auraYaw, float maxStepDeg) {
+        if (mc.player == null) return;
+        if (Float.isNaN(lastBypassYaw)) {
+            lastBypassYaw = mc.player.getYaw();
+        }
+        float diff = MathHelper.wrapDegrees(auraYaw - lastBypassYaw);
+        float clamped = MathHelper.clamp(diff, -maxStepDeg, maxStepDeg);
+
+        double gcd = Math.pow(mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2, 3.0) * 1.2;
+        if (gcd > 0.0) {
+            clamped -= (float) (clamped % gcd);
+        }
+
+        lastBypassYaw = MathHelper.wrapDegrees(lastBypassYaw + clamped);
+        fixRotation = lastBypassYaw;
+    }
+
+    public void resetAuraSync() {
+        if (mc.player != null) {
+            lastBypassYaw = mc.player.getYaw();
+            fixRotation = mc.player.getYaw();
+        }
+    }
+
     // ElytraTarget ve combat modulleri icin kademeli/GCD uyumlu bypass yaw hesabi
     public float applyBypassYaw(float desiredYaw, float maxStepDeg) {
         if (mc.player == null) return desiredYaw;
