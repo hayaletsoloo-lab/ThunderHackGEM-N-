@@ -11,8 +11,10 @@ import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
+import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.events.impl.PlayerUpdateEvent;
 import thunder.hack.features.modules.Module;
+import thunder.hack.features.modules.movement.ElytraTarget;
 import thunder.hack.injection.accesors.IClientWorldMixin;
 import thunder.hack.setting.Setting;
 import thunder.hack.utility.Timer;
@@ -20,6 +22,7 @@ import thunder.hack.utility.player.InventoryUtility;
 
 public class ElytraHelper extends Module {
     public final Setting<FireworkMode> fireworkMode = new Setting<>("FireworkMode", FireworkMode.Silent);
+    public final Setting<Boolean> autoFirework = new Setting<>("AutoFirework", true);
     public final Setting<Boolean> swing = new Setting<>("Swing", true);
     public final Setting<Boolean> autoTakeOff = new Setting<>("AutoTakeOff", false);
     public final Setting<Boolean> fireWorkOnStart = new Setting<>("FireworkOnStart", true, v -> autoTakeOff.getValue());
@@ -54,6 +57,10 @@ public class ElytraHelper extends Module {
 
     public boolean isSwingEnabled() {
         return swing.getValue();
+    }
+
+    public void markFireworkUsed() {
+        fireworkTimer.reset();
     }
 
     @Override
@@ -102,6 +109,14 @@ public class ElytraHelper extends Module {
                 }
             }
         }
+
+        boolean elytraTargetControlling = ModuleManager.elytraTarget != null
+                && ModuleManager.elytraTarget.isEnabled()
+                && ElytraTarget.target != null;
+
+        if (autoFirework.getValue() && mc.player.isFallFlying() && !elytraTargetControlling && pendingReturnSlot == -1) {
+            useFirework(true);
+        }
     }
 
     public void useFirework(boolean respectDelay) {
@@ -145,7 +160,6 @@ public class ElytraHelper extends Module {
                 }
             }
         } else {
-            // Silent modu (dokunulmadi)
             if (oldSlot != fireworkSlot) {
                 mc.player.getInventory().selectedSlot = fireworkSlot;
                 mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(fireworkSlot));
