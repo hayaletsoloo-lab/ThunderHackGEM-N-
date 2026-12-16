@@ -31,17 +31,14 @@ import net.minecraft.util.math.*;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.NotNull;
 import thunder.hack.ThunderHack;
-import thunder.hack.core.Core;
 import thunder.hack.core.Managers;
 import thunder.hack.core.manager.client.ModuleManager;
-import thunder.hack.core.manager.player.PlayerManager;
 import thunder.hack.events.impl.EventSync;
 import thunder.hack.events.impl.PacketEvent;
 import thunder.hack.events.impl.PlayerUpdateEvent;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.client.ClientSettings;
 import thunder.hack.features.modules.client.HudEditor;
-import thunder.hack.features.modules.player.ElytraHelper;
 import thunder.hack.gui.notification.Notification;
 import thunder.hack.injection.accesors.ILivingEntity;
 import thunder.hack.setting.Setting;
@@ -98,8 +95,6 @@ public class Aura extends Module {
     public final Setting<Float> aimRange = new Setting<>("AimRange", 3.1f, 0.0f, 6.0f).addToGroup(advanced);
     public final Setting<Boolean> randomHitDelay = new Setting<>("RandomHitDelay", false).addToGroup(advanced);
     public final Setting<Boolean> pauseInInventory = new Setting<>("PauseInInventory", true).addToGroup(advanced);
-    public final Setting<Boolean> dropSprint = new Setting<>("DropSprint", true).addToGroup(advanced);
-    public final Setting<Boolean> returnSprint = new Setting<>("ReturnSprint", true, v -> dropSprint.getValue()).addToGroup(advanced);
     public final Setting<RayTrace> rayTrace = new Setting<>("RayTrace", RayTrace.OnlyTarget).addToGroup(advanced);
     public final Setting<Boolean> grimRayTrace = new Setting<>("GrimRayTrace", true).addToGroup(advanced);
     public final Setting<Boolean> unpressShield = new Setting<>("UnpressShield", true).addToGroup(advanced);
@@ -150,8 +145,8 @@ public class Aura extends Module {
     private int hitTicks;
     private int trackticks;
     private boolean lookingAtHitbox;
-    private int stealthWTapTicks = 0;
-    private boolean stealthWTapEngaged = false;
+    private int subtleWTapTicks = 0;
+    private boolean subtleWTapActive = false;
     private int auraInitialSlot = -1;
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
@@ -190,11 +185,6 @@ public class Aura extends Module {
         if (target == null) {
             return;
         }
-        if (!mc.options.jumpKey.isPressed() && mc.player.isOnGround() && autoJump.getValue() && smartCrit.getValue().isEnabled()) {
-            if (isInRange(target) && getAttackCooldown() > 0.85f) {
-                mc.player.jump();
-            }
-        }
         boolean readyForAttack;
         if (grimRayTrace.getValue()) {
             readyForAttack = (lookingAtHitbox || skipRayTraceCheck());
@@ -211,11 +201,11 @@ public class Aura extends Module {
             if (shieldBreaker(false)) {
                 return;
             }
-            boolean[] playerState = preAttack();
+            boolean blocking = preAttack();
             if (!(target instanceof PlayerEntity pl) || !pl.isUsingItem() || pl.getOffHandStack().getItem() != Items.SHIELD || ignoreShield.getValue()) {
                 attack();
             }
-            postAttack(playerState[0], playerState[1]);
+            postAttack(blocking);
         }
     }
 
@@ -225,17 +215,10 @@ public class Aura extends Module {
 
     private int getPreferredAttackSlot() {
         if (mc.player == null) return -1;
-        ElytraHelper helper = ElytraHelper.getInstance();
-        int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
-
-        if (helper != null && helper.getSavedLastSlot() >= 0 && helper.getSavedLastSlot() <= 8 && helper.getSavedLastSlot() != fwSlot) {
-            return helper.getSavedLastSlot();
-        }
-        if (auraInitialSlot >= 0 && auraInitialSlot <= 8 && auraInitialSlot != fwSlot) {
+        if (auraInitialSlot >= 0 && auraInitialSlot <= 8) {
             return auraInitialSlot;
         }
-        int current = mc.player.getInventory().selectedSlot;
-        return (current != fwSlot) ? current : -1;
+        return mc.player.getInventory().selectedSlot;
     }
 
     private boolean skipRayTraceCheck() {
@@ -248,7 +231,7 @@ public class Aura extends Module {
         int returnSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
-        triggerStealthWTap();
+        triggerSubtleWTap();
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
 
         if (returnSlot != -1 && mc.player.getInventory().selectedSlot != returnSlot) {
@@ -257,53 +240,30 @@ public class Aura extends Module {
         }
     }
 
-    private void triggerStealthWTap() {
+    private void triggerSubtleWTap() {
         if (mc.player == null || target == null)
             return;
-        if (!mc.player.isOnGround() || !mc.player.isSprinting() || mc.player.isSneaking())
+        if (!mc.player.isOnGround() || mc.player.isSneaking() || mc.player.input.movementForward <= 0)
             return;
-        if (mc.player.squaredDistanceTo(target) > 6.2)
-            return;
-        if (MathUtility.random(0f, 1f) > 0.22f)
+        if (mc.player.squaredDistanceTo(target) > 6.25)
             return;
 
-        stealthWTapTicks = 1;
-        stealthWTapEngaged = true;
+        subtleWTapTicks = 1;
+        subtleWTapActive = true;
     }
 
-    private boolean @NotNull [] preAttack() {
+    private boolean preAttack() {
         boolean blocking = mc.player.isUsingItem() && mc.player.getActiveItem().getItem().getUseAction(mc.player.getActiveItem()) == UseAction.BLOCK;
         if (blocking && unpressShield.getValue()) {
             sendPacket(new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.RELEASE_USE_ITEM, BlockPos.ORIGIN, Direction.DOWN));
         }
-        boolean sprint = dropSprint.getValue() && Core.serverSprint;
-        if (sprint) {
-            disableSprint();
-        }
-        return new boolean[]{blocking, sprint};
+        return blocking;
     }
 
-    public void postAttack(boolean block, boolean sprint) {
-        if (sprint && returnSprint.getValue() && dropSprint.getValue()) {
-            enableSprint();
-        }
+    public void postAttack(boolean block) {
         if (block && unpressShield.getValue()) {
             sendSequencedPacket(id -> new PlayerInteractItemC2SPacket(Hand.OFF_HAND, id, rotationYaw, rotationPitch));
         }
-    }
-
-    private void disableSprint() {
-        if (!dropSprint.getValue()) return;
-        mc.player.setSprinting(false);
-        mc.options.sprintKey.setPressed(false);
-    }
-
-    private void enableSprint() {
-        if (!dropSprint.getValue() || !returnSprint.getValue()) return;
-        if (mc.player.input.movementForward <= 0 || mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.isSneaking())
-            return;
-        mc.player.setSprinting(true);
-        mc.options.sprintKey.setPressed(true);
     }
 
     public void resolvePlayers() {
@@ -331,12 +291,9 @@ public class Aura extends Module {
     }
 
     private int switchMethod() {
-        ElytraHelper helper = ElytraHelper.getInstance();
-        int fireworkSlot = (helper != null && helper.keepFireworkSlot.getValue()) ? helper.findFireworkHotbarSlot() : -1;
         int targetSlot = getPreferredAttackSlot();
-
         if (targetSlot < 0 || targetSlot > 8) {
-            return fireworkSlot;
+            return -1;
         }
 
         int prevSlot = mc.player.getInventory().selectedSlot;
@@ -345,7 +302,7 @@ public class Aura extends Module {
             sendPacket(new UpdateSelectedSlotC2SPacket(targetSlot));
         }
 
-        return fireworkSlot != -1 ? fireworkSlot : prevSlot;
+        return prevSlot;
     }
 
     private int getHitTicks() {
@@ -536,15 +493,16 @@ public class Aura extends Module {
 
         return forward.dotProduct(toPlayer) > 0.35;
     }
-        @EventHandler
+
+    @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
-        if (stealthWTapTicks > 0) {
-            stealthWTapTicks--;
-            if (stealthWTapEngaged && mc.player.input.movementForward > 0) {
-                mc.player.input.movementForward *= 0.98f;
+        if (subtleWTapTicks > 0) {
+            subtleWTapTicks--;
+            if (subtleWTapActive && mc.player.input.movementForward > 0) {
+                mc.player.input.movementForward *= 0.92f;
             }
-            if (stealthWTapTicks == 0) {
-                stealthWTapEngaged = false;
+            if (subtleWTapTicks == 0) {
+                subtleWTapActive = false;
             }
         }
 
@@ -598,9 +556,6 @@ public class Aura extends Module {
         if (oldDelay.getValue().isEnabled() && minCPS.getValue() > maxCPS.getValue()) {
             minCPS.setValue(maxCPS.getValue());
         }
-        if (target != null && pullDown.getValue() && !mc.player.isOnGround() && (mc.player.hasStatusEffect(StatusEffects.JUMP_BOOST) || !onlyJumpBoost.getValue())) {
-            mc.player.addVelocity(0.0, -Math.min(pullValue.getValue(), 3.5f) / 2200.0, 0.0);
-        }
     }
 
     @EventHandler
@@ -627,8 +582,8 @@ public class Aura extends Module {
     public void onEnable() {
         target = null;
         lookingAtHitbox = false;
-        stealthWTapTicks = 0;
-        stealthWTapEngaged = false;
+        subtleWTapTicks = 0;
+        subtleWTapActive = false;
         rotationPoint = Vec3d.ZERO;
         rotationMotion = Vec3d.ZERO;
         rotationYaw = mc.player.getYaw();
@@ -636,10 +591,7 @@ public class Aura extends Module {
         delayTimer.reset();
 
         if (mc.player != null) {
-            ElytraHelper helper = ElytraHelper.getInstance();
-            int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
-            int currentSlot = mc.player.getInventory().selectedSlot;
-            auraInitialSlot = (currentSlot != fwSlot) ? currentSlot : (helper != null ? helper.getSavedLastSlot() : -1);
+            auraInitialSlot = mc.player.getInventory().selectedSlot;
         }
     }
 
@@ -667,11 +619,10 @@ public class Aura extends Module {
     public void onDisable() {
         target = null;
         aimDrift.reset();
-        stealthWTapTicks = 0;
-        stealthWTapEngaged = false;
+        subtleWTapTicks = 0;
+        subtleWTapActive = false;
     }
-
-    public float getSquaredRotateDistance() {
+            public float getSquaredRotateDistance() {
         float dst = getRange();
         dst += aimRange.getValue();
         if (mc.player.isFallFlying() || (target instanceof PlayerEntity pl && pl.isFallFlying())) {
