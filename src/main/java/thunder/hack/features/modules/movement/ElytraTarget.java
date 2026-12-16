@@ -15,6 +15,7 @@ import net.minecraft.world.World;
 import thunder.hack.core.Managers;
 import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.events.impl.PlayerUpdateEvent;
+import thunder.hack.features.modules.combat.Aura;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.player.ElytraHelper;
 import thunder.hack.injection.accesors.IClientWorldMixin;
