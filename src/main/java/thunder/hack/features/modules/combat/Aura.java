@@ -4,6 +4,7 @@ import baritone.api.BaritoneAPI;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.network.OtherClientPlayerEntity;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -177,7 +178,6 @@ public class Aura extends Module {
         return readyForAttack && cooldownReady;
     }
 
-    // Rotasyonun gerçekten hedefe baktığını doğrular
     private boolean isRotationLockedOnTarget() {
         if (target == null || mc.player == null) return false;
         if (lookingAtHitbox) return true;
@@ -190,9 +190,9 @@ public class Aura extends Module {
         return dot >= 0.94;
     }
 
-    // Fişekten son eşyaya geçmek için 3 zorunlu şartın tamamı sağlanmalı:
+    // Fişekten son eşyaya geçmek için 3 zorunlu şart:
     // 1) Fişek cooldown'u bitmiş olmalı
-    // 2) Rotasyon adama mutlaka bakmalı
+    // 2) Rotasyon hedefe mutlaka bakmalı
     // 3) Rakip 3 blok (reach mesafesi) yakınlığında olmalı
     private boolean canLeaveFireworkForAttack() {
         if (target == null || mc.player == null) return false;
@@ -252,7 +252,6 @@ public class Aura extends Module {
         int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
         int current = mc.player.getInventory().selectedSlot;
 
-        // Şu an fişek slotundaysak ve 3 şartın hepsi sağlanmıyorsa fişekten ayrılma
         if (current == fwSlot && !canLeaveFireworkForAttack()) {
             return -1;
         }
@@ -285,17 +284,18 @@ public class Aura extends Module {
         }
     }
 
-    // Çok silent olmayan, hafif belirgin ve paket göndermeyen W-tap
+    // W tuşunu bırakıp geri basan, paket göndermeyen W-tap
     private void triggerWTap() {
         if (mc.player == null || target == null)
             return;
-        if (mc.player.isSneaking() || mc.player.input.movementForward <= 0)
+        if (mc.player.isSneaking() || !mc.options.forwardKey.isPressed())
             return;
         if (mc.player.squaredDistanceTo(target) > 9.0)
             return;
 
         wTapTicks = 2;
         wTapActive = true;
+        mc.options.forwardKey.setPressed(false);
     }
 
     private boolean preAttack() {
@@ -375,7 +375,6 @@ public class Aura extends Module {
                 || Managers.PLAYER.isInWeb())
             return true;
 
-        // Elytra süzülmesi veya BoxPvP çift-jump süzülmesinde kritik vuruşa izin ver
         if (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled() || Managers.PLAYER.ticksElytraFlying > 0) {
             return mc.player.getVelocity().y <= 0.05;
         }
@@ -450,7 +449,7 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-            }
+        }
         public void calcRotations(boolean ready) {
         if (target == null) {
             return;
@@ -548,12 +547,20 @@ public class Aura extends Module {
     @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
         if (wTapTicks > 0) {
-            if (wTapActive && mc.player.input.movementForward > 0) {
-                mc.player.input.movementForward = (wTapTicks == 2) ? 0.25f : 0.65f;
-            }
             wTapTicks--;
+            if (wTapActive) {
+                mc.options.forwardKey.setPressed(false);
+            }
             if (wTapTicks == 0) {
                 wTapActive = false;
+                if (mc.player != null && mc.currentScreen == null) {
+                    long handle = mc.getWindow().getHandle();
+                    int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
+                    boolean physicallyHeld = InputUtil.isKeyPressed(handle, keyCode);
+                    if (physicallyHeld) {
+                        mc.options.forwardKey.setPressed(true);
+                    }
+                }
             }
         }
 
@@ -676,6 +683,12 @@ public class Aura extends Module {
     public void onDisable() {
         target = null;
         aimDrift.reset();
+        if (wTapActive && mc.player != null && mc.currentScreen == null) {
+            long handle = mc.getWindow().getHandle();
+            int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
+            boolean physicallyHeld = InputUtil.isKeyPressed(handle, keyCode);
+            mc.options.forwardKey.setPressed(physicallyHeld);
+        }
         wTapTicks = 0;
         wTapActive = false;
         if (ModuleManager.rotations != null) {
