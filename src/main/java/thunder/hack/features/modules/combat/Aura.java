@@ -40,6 +40,7 @@ import thunder.hack.events.impl.PlayerUpdateEvent;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.client.ClientSettings;
 import thunder.hack.features.modules.client.HudEditor;
+import thunder.hack.features.modules.player.ElytraHelper;
 import thunder.hack.gui.notification.Notification;
 import thunder.hack.injection.accesors.ILivingEntity;
 import thunder.hack.setting.Setting;
@@ -61,8 +62,8 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class Aura extends Module {
-    public final Setting<Float> attackRange = new Setting<>("Range", 3.1f, 1.0f, 6.0f);
-    public final Setting<Float> wallRange = new Setting<>("ThroughWallsRange", 3.1f, 0.0f, 6.0f);
+    public final Setting<Float> attackRange = new Setting<>("Range", 3.0f, 1.0f, 6.0f);
+    public final Setting<Float> wallRange = new Setting<>("ThroughWallsRange", 0.29f, 0.0f, 6.0f);
     public final Setting<Boolean> elytra = new Setting<>("ElytraOverride", false);
     public final Setting<Float> elytraAttackRange = new Setting<>("ElytraRange", 30.0f, 1.0f, 100.0f, v -> elytra.getValue());
     public final Setting<Float> elytraWallRange = new Setting<>("ElytraThroughWallsRange", 30.0f, 0.0f, 100.0f, v -> elytra.getValue());
@@ -70,7 +71,7 @@ public class Aura extends Module {
     public final Setting<Integer> fov = new Setting<>("FOV", 180, 1, 180);
     public final Setting<Mode> rotationMode = new Setting<>("RotationMode", Mode.Track);
     public final Setting<Integer> interactTicks = new Setting<>("InteractTicks", 3, 1, 10, v -> rotationMode.getValue() == Mode.Interact);
-    public final Setting<Switch> switchMode = new Setting<>("AutoWeapon", Switch.Normal);
+    public final Setting<Switch> switchMode = new Setting<>("AutoWeapon", Switch.None);
     public final Setting<Boolean> onlyWeapon = new Setting<>("OnlyWeapon", false, v -> switchMode.getValue() != Switch.Silent);
     public final Setting<BooleanSettingGroup> smartCrit = new Setting<>("SmartCrit", new BooleanSettingGroup(true));
     public final Setting<Boolean> onlySpace = new Setting<>("OnlyCrit", false).addToGroup(smartCrit);
@@ -146,8 +147,8 @@ public class Aura extends Module {
     private int hitTicks;
     private int trackticks;
     private boolean lookingAtHitbox;
-    private int subtleWTapTicks = 0;
-    private boolean subtleWTapActive = false;
+    private int wTapTicks = 0;
+    private boolean wTapActive = false;
     private int auraInitialSlot = -1;
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
@@ -169,11 +170,39 @@ public class Aura extends Module {
 
     public boolean isAttackWindowActive() {
         if (target == null || mc.player == null || mc.world == null) return false;
-        boolean readyForAttack = lookingAtHitbox || skipRayTraceCheck();
+        boolean readyForAttack = isRotationLockedOnTarget();
         boolean cooldownReady = oldDelay.getValue().isEnabled()
                 ? hitTicks <= 0
                 : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
         return readyForAttack && cooldownReady;
+    }
+
+    // Rotasyonun gerçekten hedefe baktığını doğrular
+    private boolean isRotationLockedOnTarget() {
+        if (target == null || mc.player == null) return false;
+        if (lookingAtHitbox) return true;
+        if (rotationMode.getValue() == Mode.None) return true;
+
+        Vec3d eyePos = mc.player.getEyePos();
+        Vec3d aimDir = Vec3d.fromPolar(rotationPitch, rotationYaw).normalize();
+        Vec3d toCenter = target.getBoundingBox().getCenter().subtract(eyePos).normalize();
+        double dot = aimDir.dotProduct(toCenter);
+        return dot >= 0.94;
+    }
+
+    // Fişekten son eşyaya geçmek için 3 zorunlu şartın tamamı sağlanmalı:
+    // 1) Fişek cooldown'u bitmiş olmalı
+    // 2) Rotasyon adama mutlaka bakmalı
+    // 3) Rakip 3 blok (reach mesafesi) yakınlığında olmalı
+    private boolean canLeaveFireworkForAttack() {
+        if (target == null || mc.player == null) return false;
+
+        ElytraHelper helper = ElytraHelper.getInstance();
+        boolean fireworkCooldownOver = helper == null || !helper.isFireworkOnCooldown();
+        boolean lookingAtTarget = isRotationLockedOnTarget();
+        boolean withinThreeBlocks = PlayerUtility.squaredDistanceFromEyes(target.getBoundingBox().getCenter()) <= (3.0 * 3.0);
+
+        return fireworkCooldownOver && lookingAtTarget && withinThreeBlocks;
     }
 
     public void auraLogic() {
@@ -191,11 +220,11 @@ public class Aura extends Module {
         }
         boolean readyForAttack;
         if (grimRayTrace.getValue()) {
-            readyForAttack = (lookingAtHitbox || skipRayTraceCheck());
+            readyForAttack = isRotationLockedOnTarget();
             calcRotations(autoCrit());
         } else {
             calcRotations(autoCrit());
-            readyForAttack = (lookingAtHitbox || skipRayTraceCheck());
+            readyForAttack = isRotationLockedOnTarget();
         }
         boolean cooldownReady = oldDelay.getValue().isEnabled()
                 ? hitTicks <= 0
@@ -219,10 +248,22 @@ public class Aura extends Module {
 
     private int getPreferredAttackSlot() {
         if (mc.player == null) return -1;
-        if (auraInitialSlot >= 0 && auraInitialSlot <= 8) {
+        ElytraHelper helper = ElytraHelper.getInstance();
+        int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
+        int current = mc.player.getInventory().selectedSlot;
+
+        // Şu an fişek slotundaysak ve 3 şartın hepsi sağlanmıyorsa fişekten ayrılma
+        if (current == fwSlot && !canLeaveFireworkForAttack()) {
+            return -1;
+        }
+
+        if (helper != null && helper.isValidLastSlot(helper.getSavedLastSlot())) {
+            return helper.getSavedLastSlot();
+        }
+        if (auraInitialSlot >= 0 && auraInitialSlot <= 8 && auraInitialSlot != fwSlot) {
             return auraInitialSlot;
         }
-        return mc.player.getInventory().selectedSlot;
+        return current != fwSlot ? current : -1;
     }
 
     private boolean skipRayTraceCheck() {
@@ -235,7 +276,7 @@ public class Aura extends Module {
         int returnSlot = switchMethod();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
-        triggerSubtleWTap();
+        triggerWTap();
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
 
         if (returnSlot != -1 && mc.player.getInventory().selectedSlot != returnSlot) {
@@ -244,16 +285,17 @@ public class Aura extends Module {
         }
     }
 
-    private void triggerSubtleWTap() {
+    // Çok silent olmayan, hafif belirgin ve paket göndermeyen W-tap
+    private void triggerWTap() {
         if (mc.player == null || target == null)
             return;
-        if (!mc.player.isOnGround() || mc.player.isSneaking() || mc.player.input.movementForward <= 0)
+        if (mc.player.isSneaking() || mc.player.input.movementForward <= 0)
             return;
-        if (mc.player.squaredDistanceTo(target) > 6.25)
+        if (mc.player.squaredDistanceTo(target) > 9.0)
             return;
 
-        subtleWTapTicks = 1;
-        subtleWTapActive = true;
+        wTapTicks = 2;
+        wTapActive = true;
     }
 
     private boolean preAttack() {
@@ -315,15 +357,8 @@ public class Aura extends Module {
                 : (shouldRandomizeDelay() ? (int) MathUtility.random(11.0f, 13.0f) : attackTickLimit.getValue());
     }
 
+    // Elytra süzülme ve BoxPvP çift-jump (fişeksiz süzülme) dahil kritik vuruş kontrolü
     private boolean autoCrit() {
-        boolean reasonForSkipCrit =
-                !smartCrit.getValue().isEnabled()
-                        || mc.player.getAbilities().flying
-                        || (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled())
-                        || mc.player.hasStatusEffect(StatusEffects.BLINDNESS)
-                        || mc.player.hasStatusEffect(StatusEffects.SLOW_FALLING)
-                        || Managers.PLAYER.isInWeb();
-
         if (hitTicks > 0)
             return false;
 
@@ -332,6 +367,18 @@ public class Aura extends Module {
 
         if (getAttackCooldown() < attackCooldown.getValue() && !oldDelay.getValue().isEnabled())
             return false;
+
+        if (!smartCrit.getValue().isEnabled()
+                || mc.player.getAbilities().flying
+                || mc.player.hasStatusEffect(StatusEffects.BLINDNESS)
+                || mc.player.hasStatusEffect(StatusEffects.SLOW_FALLING)
+                || Managers.PLAYER.isInWeb())
+            return true;
+
+        // Elytra süzülmesi veya BoxPvP çift-jump süzülmesinde kritik vuruşa izin ver
+        if (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled() || Managers.PLAYER.ticksElytraFlying > 0) {
+            return mc.player.getVelocity().y <= 0.05;
+        }
 
         boolean mergeWithTargetStrafe = !ModuleManager.targetStrafe.isEnabled() || !ModuleManager.targetStrafe.jump.getValue();
         boolean mergeWithSpeed = !ModuleManager.speed.isEnabled() || mc.player.isOnGround();
@@ -343,9 +390,6 @@ public class Aura extends Module {
             return true;
 
         if (!mc.options.jumpKey.isPressed() && isAboveWater())
-            return true;
-
-        if (reasonForSkipCrit)
             return true;
 
         if (mc.player.isOnGround())
@@ -406,7 +450,7 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-    }
+            }
         public void calcRotations(boolean ready) {
         if (target == null) {
             return;
@@ -503,13 +547,13 @@ public class Aura extends Module {
 
     @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
-        if (subtleWTapTicks > 0) {
-            subtleWTapTicks--;
-            if (subtleWTapActive && mc.player.input.movementForward > 0) {
-                mc.player.input.movementForward *= 0.92f;
+        if (wTapTicks > 0) {
+            if (wTapActive && mc.player.input.movementForward > 0) {
+                mc.player.input.movementForward = (wTapTicks == 2) ? 0.25f : 0.65f;
             }
-            if (subtleWTapTicks == 0) {
-                subtleWTapActive = false;
+            wTapTicks--;
+            if (wTapTicks == 0) {
+                wTapActive = false;
             }
         }
 
@@ -589,8 +633,8 @@ public class Aura extends Module {
     public void onEnable() {
         target = null;
         lookingAtHitbox = false;
-        subtleWTapTicks = 0;
-        subtleWTapActive = false;
+        wTapTicks = 0;
+        wTapActive = false;
         rotationPoint = Vec3d.ZERO;
         rotationMotion = Vec3d.ZERO;
         rotationYaw = mc.player.getYaw();
@@ -601,7 +645,10 @@ public class Aura extends Module {
         delayTimer.reset();
 
         if (mc.player != null) {
-            auraInitialSlot = mc.player.getInventory().selectedSlot;
+            ElytraHelper helper = ElytraHelper.getInstance();
+            int fwSlot = helper != null ? helper.findFireworkHotbarSlot() : -1;
+            int currentSlot = mc.player.getInventory().selectedSlot;
+            auraInitialSlot = (currentSlot != fwSlot) ? currentSlot : (helper != null ? helper.getSavedLastSlot() : -1);
         }
     }
 
@@ -629,12 +676,12 @@ public class Aura extends Module {
     public void onDisable() {
         target = null;
         aimDrift.reset();
-        subtleWTapTicks = 0;
-        subtleWTapActive = false;
+        wTapTicks = 0;
+        wTapActive = false;
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
-             }
+    }
         public float getSquaredRotateDistance() {
         float dst = getRange();
         dst += aimRange.getValue();
@@ -935,4 +982,4 @@ public class Aura extends Module {
             return z;
         }
     }
-            }
+}
