@@ -139,7 +139,7 @@ public class ElytraHelper extends Module {
     public boolean canGlideCritNow() {
         if (mc.player == null) return false;
         boolean gliding = mc.player.isFallFlying();
-        boolean glideOrFalling = gliding || (!mc.player.isOnGround() && mc.player.getVelocity().y < -0.05);
+        boolean glideOrFalling = gliding || (!mc.player.isOnGround() && (mc.player.getVelocity().y < -0.04 || mc.player.fallDistance > 0.04f));
         boolean noBlock = !mc.player.hasStatusEffect(StatusEffects.BLINDNESS) && !mc.player.isSubmergedInWater();
         return glideOrFalling && noBlock;
     }
@@ -288,7 +288,6 @@ public class ElytraHelper extends Module {
             int attackSlot = findValidReturnSlot();
             if (attackSlot != -1) {
                 boolean attacked = ModuleManager.aura.executeLegitFireworkAttack(attackSlot);
-                switchToSlot(fwSlot);
                 if (attacked) {
                     markFireworkUsed();
                 }
