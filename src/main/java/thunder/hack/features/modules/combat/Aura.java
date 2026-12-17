@@ -254,25 +254,6 @@ public class Aura extends Module {
         return autoCrit();
     }
 
-    private boolean isCritTapActive() {
-        if (mc.player == null || target == null) return false;
-        if (!smartCrit.getValue().isEnabled()) return false;
-        if (mc.player.isOnGround() || mc.player.isFallFlying() || mc.player.isSubmergedInWater() || mc.player.isClimbing()) {
-            return false;
-        }
-        boolean falling = mc.player.getVelocity().y < -0.05 && mc.player.fallDistance > 0.0f;
-        boolean cooldownReady = oldDelay.getValue().isEnabled()
-                ? hitTicks <= 0
-                : (getAttackCooldown() >= Math.max(0.85f, attackCooldown.getValue()) && hitTicks <= 0);
-        return falling && cooldownReady && isWithinStrictAttackRange(target);
-    }
-
-    private void applyCritTapSprintReset() {
-        if (mc.player != null && isCritTapActive() && mc.player.isSprinting()) {
-            mc.player.setSprinting(false);
-        }
-    }
-
     private Vec3d fixMovementVector(float fixYaw, Vec3d movementInput, float speed) {
         double d = movementInput.lengthSquared();
         if (d < 1.0E-7) {
@@ -328,25 +309,26 @@ public class Aura extends Module {
         }
     }
 
-     private void releaseCritTapSprintLock() {
+    private void releaseCritTapSprintLock() {
         critTapSprintLocked = false;
         if (mc.player != null && mc.currentScreen == null && mc.options != null && mc.options.sprintKey != null) {
             long handle = mc.getWindow().getHandle();
             int sprintKeyCode = mc.options.sprintKey.getDefaultKey().getCode();
-            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW_PRESS;
             mc.options.sprintKey.setPressed(physicallyHeld);
         }
     }
-    
 
     public void auraLogic() {
         if (!haveWeapon()) {
             target = null;
+            releaseCritTapSprintLock();
             return;
         }
         handleKill();
         updateTarget();
         if (target == null) {
+            releaseCritTapSprintLock();
             if (ModuleManager.rotations != null) {
                 ModuleManager.rotations.resetAuraSync();
             }
@@ -741,6 +723,7 @@ public class Aura extends Module {
 
         if (mc.world != lastWorld) {
             target = null;
+            releaseCritTapSprintLock();
             aimController.reset();
             critController.reset();
             lastWorld = mc.world;
@@ -815,6 +798,7 @@ public class Aura extends Module {
     @Override
     public void onEnable() {
         target = null;
+        critTapSprintLocked = false;
         lookingAtHitbox = false;
         rotationPoint = Vec3d.ZERO;
         rotationMotion = Vec3d.ZERO;
@@ -858,6 +842,7 @@ public class Aura extends Module {
     @Override
     public void onDisable() {
         target = null;
+        releaseCritTapSprintLock();
         aimController.reset();
         critController.reset();
         if (ModuleManager.rotations != null) {
