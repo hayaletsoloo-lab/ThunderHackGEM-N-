@@ -28,6 +28,10 @@ public class Rotations extends Module {
     private float prevYaw, prevPitch;
     private float lastBypassYaw;
 
+    private boolean canApplyMoveFix() {
+        return mc.player != null && !Float.isNaN(fixRotation) && !mc.player.isRiding() && moveFix.getValue() != MoveFix.Off;
+    }
+
     // Aura'nin hesapladigi yaw degerini Rotations hareket duzeltmesiyle senkronize eder
     public void syncFromAura(float auraYaw, float maxStepDeg) {
         if (mc.player == null) return;
@@ -73,7 +77,7 @@ public class Rotations extends Module {
     }
 
     public void onJump(EventPlayerJump e) {
-        if (Float.isNaN(fixRotation) || moveFix.getValue() == MoveFix.Off || mc.player.isRiding())
+        if (!canApplyMoveFix())
             return;
 
         if (e.isPre()) {
@@ -83,9 +87,10 @@ public class Rotations extends Module {
     }
 
     public void onPlayerMove(EventFixVelocity event) {
-        if (moveFix.getValue() == MoveFix.Free) {
-            if (Float.isNaN(fixRotation) || mc.player.isRiding())
-                return;
+        if (!canApplyMoveFix())
+            return;
+
+        if (moveFix.getValue() == MoveFix.Free || moveFix.getValue() == MoveFix.Focused) {
             event.setVelocity(fix(fixRotation, event.getMovementInput(), event.getSpeed()));
         }
     }
@@ -106,7 +111,7 @@ public class Rotations extends Module {
             return;
         }
 
-        if (moveFix.getValue() == MoveFix.Focused && !Float.isNaN(fixRotation) && !mc.player.isRiding()) {
+        if (moveFix.getValue() == MoveFix.Focused && !Float.isNaN(fixRotation) && mc.player != null && !mc.player.isRiding()) {
             if (e.isPre()) {
                 prevYaw = mc.player.getYaw();
                 mc.player.setYaw(fixRotation);
@@ -117,17 +122,21 @@ public class Rotations extends Module {
     }
 
     public void onKeyInput(EventKeyboardInput e) {
-        if (moveFix.getValue() == MoveFix.Free) {
-            if (Float.isNaN(fixRotation) || mc.player.isRiding())
-                return;
+        if (!canApplyMoveFix() || mc.player.input == null)
+            return;
 
+        if (moveFix.getValue() == MoveFix.Free) {
             float mF = mc.player.input.movementForward;
             float mS = mc.player.input.movementSideways;
             float delta = (mc.player.getYaw() - fixRotation) * MathHelper.RADIANS_PER_DEGREE;
             float cos = MathHelper.cos(delta);
             float sin = MathHelper.sin(delta);
-            mc.player.input.movementSideways = Math.round(mS * cos - mF * sin);
-            mc.player.input.movementForward = Math.round(mF * cos + mS * sin);
+
+            mc.player.input.movementSideways = MathHelper.clamp(mS * cos - mF * sin, -1.0f, 1.0f);
+            mc.player.input.movementForward = MathHelper.clamp(mF * cos + mS * sin, -1.0f, 1.0f);
+        } else if (moveFix.getValue() == MoveFix.Focused) {
+            mc.player.input.movementForward = MathHelper.clamp(mc.player.input.movementForward, -1.0f, 1.0f);
+            mc.player.input.movementSideways = MathHelper.clamp(mc.player.input.movementSideways, -1.0f, 1.0f);
         }
     }
 
