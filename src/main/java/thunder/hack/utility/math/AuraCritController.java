@@ -2,8 +2,8 @@ package thunder.hack.utility.player;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.effect.StatusEffects;
+import thunder.hack.core.Managers;
 import thunder.hack.core.manager.client.ModuleManager;
-import thunder.hack.core.manager.player.PlayerManager;
 import thunder.hack.utility.math.MathUtility;
 
 public class AuraCritController {
@@ -46,11 +46,11 @@ public class AuraCritController {
             || mc.player.getAbilities().flying
             || mc.player.hasStatusEffect(StatusEffects.BLINDNESS)
             || mc.player.hasStatusEffect(StatusEffects.SLOW_FALLING)
-            || PlayerManager.isInWeb()) {
+            || Managers.PLAYER.isInWeb()) {
             return true;
         }
 
-        if (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled() || PlayerManager.ticksElytraFlying > 0) {
+        if (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled() || Managers.PLAYER.ticksElytraFlying > 0) {
             return mc.player.getVelocity().y <= 0.05;
         }
 
@@ -85,7 +85,7 @@ public class AuraCritController {
             return false;
         }
         boolean pressed = mc.options.jumpKey.isPressed();
-        boolean canMayfly = mc.player.getAbilities().mayfly && mc.player.jumpTriggerTime > 0;
+        boolean canMayfly = mc.player.getAbilities().allowFlying;
 
         if (jumpKeyWasPressed && !pressed) {
             preventAccidentalFlight = true;
