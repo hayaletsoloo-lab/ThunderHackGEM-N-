@@ -187,8 +187,8 @@ public class ElytraTarget extends Module {
         addOffsetRing(awayDir, sideDir, radius + 2.5);
         addOffsetRing(awayDir, sideDir, radius + 5.0);
 
-        float yaw = Aura.rotationYaw;
-        float pitch = Aura.rotationPitch;
+        float yaw = mc.player.getYaw();
+        float pitch = mc.player.getPitch();
         Vec3d bestOffset = null;
         double bestScore = Double.NEGATIVE_INFINITY;
 
