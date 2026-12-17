@@ -526,7 +526,7 @@ public class Aura extends Module {
         float driftSpread = inFront ? 0.25f : 0.65f;
         Vec3d targetVec = aimDrift.update(target, driftSpread, 0.06f, rawTargetVec);
 
-        if (target instanceof LivingEntity livingTarget) {
+                if (target instanceof LivingEntity livingTarget && !mc.player.isFallFlying()) {
             boolean playerGliding = mc.player.isFallFlying();
             boolean targetGliding = livingTarget.isFallFlying();
             boolean chaseActive = elytra.getValue() && playerGliding && targetGliding;
@@ -552,6 +552,7 @@ public class Aura extends Module {
                     AuraAimController.UpdateMode.TICK
             );
         }
+            
 
         float[] aim = PlayerManager.calcAngle(targetVec);
         float targetYaw = aim[0];
