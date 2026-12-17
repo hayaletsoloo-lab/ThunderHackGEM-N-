@@ -50,7 +50,9 @@ import thunder.hack.setting.impl.SettingGroup;
 import thunder.hack.utility.Timer;
 import thunder.hack.utility.interfaces.IOtherClientPlayerEntity;
 import thunder.hack.utility.math.AimDrift;
+import thunder.hack.utility.math.AuraAimController;
 import thunder.hack.utility.math.MathUtility;
+import thunder.hack.utility.player.AuraCritController;
 import thunder.hack.utility.player.InteractionUtility;
 import thunder.hack.utility.player.InventoryUtility;
 import thunder.hack.utility.player.PlayerUtility;
@@ -154,6 +156,8 @@ public class Aura extends Module {
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
     private final AimDrift aimDrift = new AimDrift();
+    private final AuraAimController aimController = new AuraAimController(aimDrift);
+    private final AuraCritController critController = new AuraCritController();
     private World lastWorld;
     public Box resolvedBox;
     static boolean wasTargeted = false;
@@ -161,7 +165,8 @@ public class Aura extends Module {
     public Aura() {
         super("Aura", Category.COMBAT);
     }
-        private float getRange() {
+
+    private float getRange() {
         return elytra.getValue() && mc.player.isFallFlying() ? elytraAttackRange.getValue() : attackRange.getValue();
     }
 
@@ -190,15 +195,10 @@ public class Aura extends Module {
         return dot >= 0.94;
     }
 
-    // Fişekten son eşyaya geçmek için 3 zorunlu şart:
-    // 1) Fişek cooldown'u bitmiş olmalı
-    // 2) Rotasyon hedefe mutlaka bakmalı
-    // 3) Rakip 3 blok (reach mesafesi) yakınlığında olmalı
-        private boolean canLeaveFireworkForAttack() {
+    private boolean canLeaveFireworkForAttack() {
         ElytraHelper helper = ElytraHelper.getInstance();
         return helper != null && helper.canSwitchFromFirework();
-        }
-
+    }
 
     public void auraLogic() {
         if (!haveWeapon()) {
@@ -271,6 +271,8 @@ public class Aura extends Module {
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
         triggerWTap();
+        long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+        aimDrift.markAttack(cdMs);
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
 
         if (returnSlot != -1 && mc.player.getInventory().selectedSlot != returnSlot) {
@@ -279,7 +281,6 @@ public class Aura extends Module {
         }
     }
 
-    // W tuşunu bırakıp geri basan, paket göndermeyen W-tap
     private void triggerWTap() {
         if (mc.player == null || target == null)
             return;
@@ -352,46 +353,22 @@ public class Aura extends Module {
                 : (shouldRandomizeDelay() ? (int) MathUtility.random(11.0f, 13.0f) : attackTickLimit.getValue());
     }
 
-    // Elytra süzülme ve BoxPvP çift-jump (fişeksiz süzülme) dahil kritik vuruş kontrolü
     private boolean autoCrit() {
-        if (hitTicks > 0)
-            return false;
-
-        if (pauseInInventory.getValue() && Managers.PLAYER.inInventory)
-            return false;
-
-        if (getAttackCooldown() < attackCooldown.getValue() && !oldDelay.getValue().isEnabled())
-            return false;
-
-        if (!smartCrit.getValue().isEnabled()
-                || mc.player.getAbilities().flying
-                || mc.player.hasStatusEffect(StatusEffects.BLINDNESS)
-                || mc.player.hasStatusEffect(StatusEffects.SLOW_FALLING)
-                || Managers.PLAYER.isInWeb())
-            return true;
-
-        if (mc.player.isFallFlying() || ModuleManager.elytraPlus.isEnabled() || Managers.PLAYER.ticksElytraFlying > 0) {
-            return mc.player.getVelocity().y <= 0.05;
-        }
-
-        boolean mergeWithTargetStrafe = !ModuleManager.targetStrafe.isEnabled() || !ModuleManager.targetStrafe.jump.getValue();
-        boolean mergeWithSpeed = !ModuleManager.speed.isEnabled() || mc.player.isOnGround();
-
-        if (!mc.options.jumpKey.isPressed() && mergeWithTargetStrafe && mergeWithSpeed && !onlySpace.getValue() && !autoJump.getValue())
-            return true;
-
-        if (mc.player.isInLava() || mc.player.isSubmergedInWater())
-            return true;
-
-        if (!mc.options.jumpKey.isPressed() && isAboveWater())
-            return true;
-
-        if (mc.player.isOnGround())
-            return false;
-
-        float fallDist = mc.player.fallDistance;
+        if (mc.player == null) return false;
         float minFallDist = shouldRandomizeFallDistance() ? MathUtility.random(0.08f, 0.14f) : critFallDistance.getValue();
-        return mc.player.getVelocity().y < 0.0 && fallDist > minFallDist;
+        return critController.canCrit(
+                hitTicks,
+                pauseInInventory.getValue(),
+                oldDelay.getValue().isEnabled(),
+                attackCooldown.getValue(),
+                getAttackCooldown(),
+                smartCrit.getValue().isEnabled(),
+                onlySpace.getValue(),
+                autoJump.getValue(),
+                shouldRandomizeFallDistance(),
+                minFallDist,
+                isAboveWater()
+        );
     }
 
     private boolean shieldBreaker(boolean instant) {
@@ -444,12 +421,14 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-        }
+    }
         public void calcRotations(boolean ready) {
-        if (target == null) {
+        if (target == null || mc.player == null) {
             return;
         }
-        Vec3d targetVec;
+        aimController.updateFrameDelta(Render3DEngine.getTickDelta());
+
+        Vec3d rawTargetVec;
         boolean inFront = isInFrontOf(target);
 
         if (predict.getValue()) {
@@ -462,13 +441,39 @@ public class Aura extends Module {
                     (target.getZ() - target.prevZ) * 0.65 + vel.z * 0.35
             );
             Vec3d baseCenter = target.getPos().add(0.0, target.getEyeHeight(target.getPose()) * 0.65, 0.0);
-            Vec3d rawPredict = baseCenter.add(delta.multiply(factor));
-            float driftSpread = inFront ? 0.25f : 0.65f;
-            targetVec = aimDrift.update(target, driftSpread, 0.06f, rawPredict);
+            rawTargetVec = baseCenter.add(delta.multiply(factor));
         } else {
-            Vec3d baseLook = getLegitLook(target);
-            float driftSpread = inFront ? 0.25f : 0.65f;
-            targetVec = aimDrift.update(target, driftSpread, 0.06f, baseLook);
+            rawTargetVec = getLegitLook(target);
+        }
+
+        float driftSpread = inFront ? 0.25f : 0.65f;
+        Vec3d targetVec = aimDrift.update(target, driftSpread, 0.06f, rawTargetVec);
+
+        if (target instanceof LivingEntity livingTarget) {
+            boolean playerGliding = mc.player.isFallFlying();
+            boolean targetGliding = livingTarget.isFallFlying();
+            boolean chaseActive = elytra.getValue() && playerGliding && targetGliding;
+            Vec2f viewAngles = new Vec2f(livingTarget.getYaw(), livingTarget.getPitch());
+            double gravity = livingTarget.getFinalGravity();
+            aimController.buildAimFrame(
+                    livingTarget,
+                    mc.player.getEyePos(),
+                    rotationYaw,
+                    rotationPitch,
+                    viewAngles,
+                    gravity,
+                    playerGliding,
+                    elytraTarget.getValue(),
+                    chaseActive,
+                    resolvedBox != null ? resolvedBox.getCenter() : null,
+                    mc.player.handSwinging,
+                    driftSpread,
+                    0.06f,
+                    predictMultiplier.getValue(),
+                    ready && !inFront,
+                    lookingAtHitbox,
+                    AuraAimController.UpdateMode.TICK
+            );
         }
 
         float[] aim = PlayerManager.calcAngle(targetVec);
@@ -507,7 +512,22 @@ public class Aura extends Module {
         float clampedPitch = MathHelper.clamp(pitchDiff, -pitchStep, pitchStep);
         rotationPitch = MathHelper.clamp(rotationPitch + clampedPitch, -90.0f, 90.0f);
 
-        lookingAtHitbox = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue());
+        if (mc.player.age != 0 && target instanceof LivingEntity livingTarget) {
+            lookingAtHitbox = aimController.checkLineOfSight(
+                    mc.player.age,
+                    rotationYaw,
+                    rotationPitch,
+                    getRange(),
+                    livingTarget,
+                    getWallRange() > 0.0f,
+                    resolvedBox != null ? resolvedBox : livingTarget.getBoundingBox(),
+                    (yaw, pitch, reach, ent, ignoreWalls, box) ->
+                            Managers.PLAYER.checkRtx(yaw, pitch, getRange(), getWallRange(), rayTrace.getValue())
+            );
+        } else {
+            lookingAtHitbox = Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue());
+        }
+
         if (ModuleManager.rotations != null && rotationMode.getValue() != Mode.None) {
             ModuleManager.rotations.syncFromAura(rotationYaw, baseYawStep);
         }
@@ -559,9 +579,14 @@ public class Aura extends Module {
             }
         }
 
+        if (critController.shouldBlockDoubleJumpFlight() && mc.player != null) {
+            mc.player.jumpTriggerTime = 0;
+        }
+
         if (mc.world != lastWorld) {
             target = null;
-            aimDrift.reset();
+            aimController.reset();
+            critController.reset();
             lastWorld = mc.world;
         }
         if (!pauseTimer.passedMs(1000L)) {
@@ -641,6 +666,8 @@ public class Aura extends Module {
         rotationMotion = Vec3d.ZERO;
         rotationYaw = mc.player.getYaw();
         rotationPitch = mc.player.getPitch();
+        aimController.reset();
+        critController.reset();
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
@@ -677,7 +704,8 @@ public class Aura extends Module {
     @Override
     public void onDisable() {
         target = null;
-        aimDrift.reset();
+        aimController.reset();
+        critController.reset();
         if (wTapActive && mc.player != null && mc.currentScreen == null) {
             long handle = mc.getWindow().getHandle();
             int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
@@ -990,4 +1018,4 @@ public class Aura extends Module {
             return z;
         }
     }
-}
+            }
