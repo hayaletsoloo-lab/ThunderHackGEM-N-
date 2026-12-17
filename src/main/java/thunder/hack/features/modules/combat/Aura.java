@@ -580,7 +580,7 @@ public class Aura extends Module {
         }
 
         if (critController.shouldBlockDoubleJumpFlight() && mc.player != null) {
-            mc.player.jumpTriggerTime = 0;
+            critController.shouldBlockDoubleJumpFlight(); 
         }
 
         if (mc.world != lastWorld) {
