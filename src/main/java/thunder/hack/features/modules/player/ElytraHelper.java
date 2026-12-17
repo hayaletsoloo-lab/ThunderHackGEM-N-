@@ -1,7 +1,6 @@
 package thunder.hack.features.modules.player;
 
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Item;
@@ -26,25 +25,26 @@ public class ElytraHelper extends Module {
 
     public final Setting<Boolean> autoTakeoff = new Setting<>("AutoTakeoff", false);
     public final Setting<TakeoffMode> takeoffMode = new Setting<>("TakeoffMode", TakeoffMode.Legit, v -> autoTakeoff.getValue());
-    public final Setting<Boolean> swapFirework = new Setting<>("FireworkKey", false);
     public final Setting<Boolean> legitSwap = new Setting<>("LegitSwap", false);
     public final Setting<Boolean> legitFirework = new Setting<>("LegitFirework", false);
+    public final Setting<Float> fireworkDelay = new Setting<>("FireworkDelay", 0.65f, 0.1f, 3.0f);
+    public final Setting<Float> fireworkJitter = new Setting<>("FireworkJitter", 0.14f, 0.0f, 1.0f);
     public final Setting<Boolean> levitationTakeoff = new Setting<>("LevitationTakeoff", false, v -> autoTakeoff.getValue());
 
     private final Timer fireworkTimer = new Timer();
+    private long currentFireworkDelayMs = 650L;
     private int actionCooldownTicks = 0;
     private int airTicks = 0;
     private int glideTicks = 0;
     private int failedGlideAttempts = 0;
     private int jumpToggleTicks = 2;
     private boolean wasGliding = false;
-    private boolean swapPressed = false;
-    private boolean fireworkPressed = false;
     private int savedLastSlot = -1;
 
     public ElytraHelper() {
         super("ElytraHelper", Category.PLAYER);
         instance = this;
+        currentFireworkDelayMs = computeNextFireworkDelayMs();
     }
 
     public static ElytraHelper getInstance() {
@@ -97,12 +97,24 @@ public class ElytraHelper extends Module {
         }
     }
 
+    private long computeNextFireworkDelayMs() {
+        float baseSec = fireworkDelay.getValue();
+        float jitterSec = fireworkJitter.getValue();
+        double offsetSec = (Math.random() * 2.0 - 1.0) * jitterSec;
+        float finalSec = Math.max(0.15f, (float) (baseSec + offsetSec));
+        return (long) (finalSec * 1000.0f);
+    }
+
     public void markFireworkUsed() {
         fireworkTimer.reset();
+        currentFireworkDelayMs = computeNextFireworkDelayMs();
     }
 
     private boolean isFireworkCooldownReady() {
-        return fireworkTimer.passedMs(650L);
+        if (currentFireworkDelayMs <= 0L) {
+            currentFireworkDelayMs = computeNextFireworkDelayMs();
+        }
+        return fireworkTimer.passedMs(currentFireworkDelayMs);
     }
 
     private boolean hasAttackRangeToTarget() {
@@ -120,7 +132,11 @@ public class ElytraHelper extends Module {
         return ModuleManager.aura.isAttackWindowActive();
     }
 
-    private boolean canGlideCritNow() {
+    public boolean isLegitFireworkActive() {
+        return isEnabled() && legitFirework.getValue();
+    }
+
+    public boolean canGlideCritNow() {
         if (mc.player == null) return false;
         boolean gliding = mc.player.isFallFlying();
         boolean glideOrFalling = gliding || (!mc.player.isOnGround() && mc.player.getVelocity().y < -0.05);
@@ -128,7 +144,6 @@ public class ElytraHelper extends Module {
         return glideOrFalling && noBlock;
     }
 
-    // Polar açı kontrolü: mevcut/aura rotasyonuna yakın, hafif jitter'lı ve pitch sınırına oturan açı üretir
     private float getPolarSafeYaw() {
         if (mc.player == null) return 0.0f;
         float baseYaw = mc.player.getYaw();
@@ -238,7 +253,6 @@ public class ElytraHelper extends Module {
             switchToSlot(hotbarSlot);
             sendPolarSafeFireworkUse(Hand.MAIN_HAND);
 
-            // legitFirework kapalıyken düz silent swap: fişek basar basmaz önceki slota geri döner
             if (!legitFirework.getValue() && prevSlot != hotbarSlot && isValidReturnSlot(prevSlot)) {
                 switchToSlot(prevSlot);
             }
@@ -266,33 +280,23 @@ public class ElytraHelper extends Module {
         int fwSlot = findFireworkHotbarSlot();
         if (fwSlot == -1) return;
 
-        switchToSlot(fwSlot);
-
         boolean cooldownReady = isFireworkCooldownReady();
         boolean inRange = hasAttackRangeToTarget();
         boolean rotatedToTarget = hasRotationLockToTarget();
 
-        if (cooldownReady && inRange && rotatedToTarget && Aura.target != null) {
+        if (cooldownReady && inRange && rotatedToTarget && Aura.target != null && ModuleManager.aura != null && ModuleManager.aura.isEnabled()) {
             int attackSlot = findValidReturnSlot();
             if (attackSlot != -1) {
-                boolean wasSprinting = mc.player.isSprinting();
-                if (canGlideCritNow()) {
-                    mc.player.setSprinting(false);
-                }
-
-                switchToSlot(attackSlot);
-                mc.interactionManager.attackEntity(mc.player, Aura.target);
-                mc.player.swingHand(Hand.MAIN_HAND);
-
-                if (wasSprinting && !canGlideCritNow()) {
-                    mc.player.setSprinting(true);
-                }
-
+                boolean attacked = ModuleManager.aura.executeLegitFireworkAttack(attackSlot);
                 switchToSlot(fwSlot);
-                markFireworkUsed();
+                if (attacked) {
+                    markFireworkUsed();
+                }
                 return;
             }
         }
+
+        switchToSlot(fwSlot);
 
         if (cooldownReady && mc.player.isFallFlying()) {
             sendPolarSafeFireworkUse(Hand.MAIN_HAND);
@@ -332,21 +336,6 @@ public class ElytraHelper extends Module {
 
         if (legitFirework.getValue()) {
             processLegitFireworkAndAttack();
-        }
-
-        if (swapFirework.getValue() && mc.currentScreen == null && mc.getWindow() != null) {
-            long handle = mc.getWindow().getHandle();
-            boolean gDown = InputUtil.isKeyPressed(handle, InputUtil.GLFW_KEY_G);
-            boolean rDown = InputUtil.isKeyPressed(handle, InputUtil.GLFW_KEY_R);
-
-            if (gDown && !swapPressed) {
-                swapChestplateOrElytra();
-            }
-            if (rDown && !fireworkPressed) {
-                useFireworkRocket();
-            }
-            swapPressed = gDown;
-            fireworkPressed = rDown;
         }
 
         if (autoTakeoff.getValue() && canTakeoff() && !mc.player.isOnGround() && actionCooldownTicks <= 0) {
@@ -407,8 +396,6 @@ public class ElytraHelper extends Module {
 
     @Override
     public void onDisable() {
-        swapPressed = false;
-        fireworkPressed = false;
         airTicks = 0;
         glideTicks = 0;
         failedGlideAttempts = 0;
