@@ -1,6 +1,5 @@
 package thunder.hack.features.modules.combat;
 
-import net.minecraft.entity.attribute.EntityAttributes;
 import baritone.api.BaritoneAPI;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.block.Blocks;
@@ -9,12 +8,14 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.passive.AnimalEntity;
-import net.minecraft.entity.passive.CatEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.SlimeEntity;
+import net.minecraft.entity.passive.AnimalEntity;
+import net.minecraft.entity.passive.CatEntity;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireballEntity;
@@ -96,7 +97,7 @@ public class Aura extends Module {
     public final Setting<Boolean> lockTarget = new Setting<>("LockTarget", true);
     public final Setting<Boolean> elytraTarget = new Setting<>("ElytraTarget", true);
     public final Setting<SettingGroup> advanced = new Setting<>("Advanced", new SettingGroup(false, 0));
-    public final Setting<Float> aimRange = new Setting<>("AimRange", 3.0f, 0.0f, 6.0f).addToGroup(advanced);
+    public final Setting<Float> aimRange = new Setting<>("AimRange", 15.0f, 0.0f, 15.0f).addToGroup(advanced);
     public final Setting<Boolean> randomHitDelay = new Setting<>("RandomHitDelay", false).addToGroup(advanced);
     public final Setting<Boolean> pauseInInventory = new Setting<>("PauseInInventory", true).addToGroup(advanced);
     public final Setting<RayTrace> rayTrace = new Setting<>("RayTrace", RayTrace.OnlyTarget).addToGroup(advanced);
@@ -298,6 +299,30 @@ public class Aura extends Module {
                 || (rotationMode.is(Mode.Interact) && (interactTicks.getValue() <= 1
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1.0, 0.0)).iterator().hasNext()));
     }
+        private boolean shouldDoCrit() {
+        if (mc.player == null || !smartCrit.getValue().isEnabled()) return false;
+        if (mc.player.isOnGround() && !mc.player.isFallFlying()) return false;
+        if (mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.hasStatusEffect(StatusEffects.SLOWNESS)) return false;
+        if (isAboveWater()) return false;
+        if (mc.player.isFallFlying()) return true;
+        float minFall = shouldRandomizeFallDistance() ? MathUtility.random(0.05f, 0.11f) : Math.min(critFallDistance.getValue(), 0.06f);
+        return mc.player.fallDistance > minFall || mc.player.getVelocity().y < -0.04;
+    }
+
+    private void applyVisibleSlotAndCritPrep(int slot) {
+        if (mc.player == null) return;
+        if (slot >= 0 && slot <= 8 && mc.player.getInventory().selectedSlot != slot) {
+            mc.player.getInventory().selectedSlot = slot;
+            if (mc.getNetworkHandler() != null) {
+                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+            }
+        }
+        if (shouldDoCrit()) {
+            mc.player.setSprinting(false);
+            mc.player.sendSprintingPacket();
+        }
+    }
+
     public boolean executeLegitFireworkAttack(int weaponSlot) {
         if (mc.player == null || mc.interactionManager == null || target == null) {
             return false;
@@ -309,18 +334,8 @@ public class Aura extends Module {
             return false;
         }
 
-        int prevSlot = mc.player.getInventory().selectedSlot;
-        if (prevSlot != weaponSlot) {
-            mc.player.getInventory().selectedSlot = weaponSlot;
-            sendPacket(new UpdateSelectedSlotC2SPacket(weaponSlot));
-        }
-
         boolean wasSprinting = mc.player.isSprinting();
-        ElytraHelper helper = ElytraHelper.getInstance();
-        boolean glideCrit = helper != null && helper.canGlideCritNow();
-        if (glideCrit) {
-            mc.player.setSprinting(false);
-        }
+        applyVisibleSlotAndCritPrep(weaponSlot);
 
         boolean blocking = preAttack();
         boolean attacked = false;
@@ -338,7 +353,7 @@ public class Aura extends Module {
         }
         postAttack(blocking);
 
-        if (wasSprinting && !glideCrit) {
+        if (wasSprinting && !shouldDoCrit() && !wTapActive) {
             mc.player.setSprinting(true);
         }
 
@@ -353,17 +368,21 @@ public class Aura extends Module {
             return;
         }
 
-        int returnSlot = switchMethod();
+        boolean wasSprinting = mc.player.isSprinting();
+        int targetSlot = getPreferredAttackSlot();
+        applyVisibleSlotAndCritPrep(targetSlot);
+
+        boolean blocking = preAttack();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
         triggerWTap();
         long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
         aimDrift.markAttack(cdMs);
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+        postAttack(blocking);
 
-        if (returnSlot != -1 && mc.player.getInventory().selectedSlot != returnSlot) {
-            mc.player.getInventory().selectedSlot = returnSlot;
-            sendPacket(new UpdateSelectedSlotC2SPacket(returnSlot));
+        if (wasSprinting && !shouldDoCrit() && !wTapActive) {
+            mc.player.setSprinting(true);
         }
     }
 
@@ -418,21 +437,6 @@ public class Aura extends Module {
         }
     }
 
-    private int switchMethod() {
-        int targetSlot = getPreferredAttackSlot();
-        if (targetSlot < 0 || targetSlot > 8) {
-            return -1;
-        }
-
-        int prevSlot = mc.player.getInventory().selectedSlot;
-        if (prevSlot != targetSlot) {
-            mc.player.getInventory().selectedSlot = targetSlot;
-            sendPacket(new UpdateSelectedSlotC2SPacket(targetSlot));
-        }
-
-        return prevSlot;
-    }
-
     private int getHitTicks() {
         return oldDelay.getValue().isEnabled()
                 ? 1 + (int) (20.0f / MathUtility.random(minCPS.getValue(), maxCPS.getValue()))
@@ -441,6 +445,7 @@ public class Aura extends Module {
 
     private boolean autoCrit() {
         if (mc.player == null) return false;
+        if (shouldDoCrit()) return true;
         float minFallDist = shouldRandomizeFallDistance() ? MathUtility.random(0.08f, 0.14f) : critFallDistance.getValue();
         return critController.canCrit(
                 hitTicks,
@@ -508,7 +513,7 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-                        }
+    }
         public void calcRotations(boolean ready) {
         if (target == null || mc.player == null) {
             return;
@@ -805,12 +810,9 @@ public class Aura extends Module {
             ModuleManager.rotations.resetAuraSync();
         }
     }
-       public float getSquaredRotateDistance() {
-        float dst = getRange();
-        dst += Math.min(3.0f, aimRange.getValue());
-        if (rotationMode.getValue() != Mode.Track || rayTrace.getValue() == RayTrace.OFF) {
-            dst = getRange();
-        }
+        public float getSquaredRotateDistance() {
+        float aimDst = Math.min(15.0f, aimRange.getValue());
+        float dst = Math.max(getRange(), aimDst);
         return dst * dst;
     }
 
@@ -874,23 +876,15 @@ public class Aura extends Module {
     }
 
     public boolean isInRange(Entity target) {
-        if (PlayerUtility.squaredDistanceFromEyes(target.getPos().add(0.0, target.getEyeHeight(target.getPose()), 0.0)) > getSquaredRotateDistance() + 4.0f) {
+        if (mc.player == null || target == null || !target.isAlive() || target.isRemoved()) {
             return false;
         }
-        float halfBox = (float) (target.getBoundingBox().getLengthX() / 2.0);
-        for (float x1 = -halfBox; x1 <= halfBox; x1 += 0.15f) {
-            for (float z1 = -halfBox; z1 <= halfBox; z1 += 0.15f) {
-                for (float y1 = 0.05f; y1 <= target.getBoundingBox().getLengthY(); y1 += 0.25f) {
-                    Vec3d point = new Vec3d(target.getX() + x1, target.getY() + y1, target.getZ() + z1);
-                    if (PlayerUtility.squaredDistanceFromEyes(point) > getSquaredRotateDistance()) continue;
-                    float[] rotation = PlayerManager.calcAngle(point);
-                    if (Managers.PLAYER.checkRtx(rotation[0], rotation[1], (float) Math.sqrt(getSquaredRotateDistance()), getWallRange(), rayTrace.getValue())) {
-                        return true;
-                    }
-                }
-            }
+        double maxSq = getSquaredRotateDistance();
+        Vec3d aimPos = target.getPos().add(0.0, target.getEyeHeight(target.getPose()) * 0.65, 0.0);
+        if (PlayerUtility.squaredDistanceFromEyes(aimPos) <= maxSq) {
+            return true;
         }
-        return false;
+        return mc.player.squaredDistanceTo(target) <= maxSq;
     }
 
     private void updateTarget() {
