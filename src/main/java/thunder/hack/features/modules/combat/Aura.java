@@ -310,82 +310,67 @@ public class Aura extends Module {
     }
 
     private void applyVisibleSlotAndCritPrep(int slot) {
-        if (mc.player == null) return;
-        if (slot >= 0 && slot <= 8 && mc.player.getInventory().selectedSlot != slot) {
-            mc.player.getInventory().selectedSlot = slot;
-            if (mc.getNetworkHandler() != null) {
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
-            }
-        }
-        if (shouldDoCrit()) {
-            mc.player.setSprinting(false);
-            mc.player.sendSprintingPacket();
+    if (mc.player == null) return;
+    if (slot >= 0 && slot <= 8 && mc.player.getInventory().selectedSlot != slot) {
+        mc.player.getInventory().selectedSlot = slot;
+        if (mc.getNetworkHandler() != null) {
+            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
         }
     }
-
+    
     public boolean executeLegitFireworkAttack(int weaponSlot) {
-        if (mc.player == null || mc.interactionManager == null || target == null) {
-            return false;
-        }
-        if (!isWithinStrictAttackRange(target)) {
-            return false;
-        }
-        if (weaponSlot < 0 || weaponSlot > 8) {
-            return false;
-        }
-
-        boolean wasSprinting = mc.player.isSprinting();
-        applyVisibleSlotAndCritPrep(weaponSlot);
-
-        boolean blocking = preAttack();
-        boolean attacked = false;
-        if (!(target instanceof PlayerEntity pl)
-                || !pl.isUsingItem()
-                || pl.getOffHandStack().getItem() != Items.SHIELD
-                || ignoreShield.getValue()) {
-            mc.interactionManager.attackEntity(mc.player, target);
-            swingHand();
-            triggerWTap();
-            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
-            aimDrift.markAttack(cdMs);
-            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-            attacked = true;
-        }
-        postAttack(blocking);
-
-        if (wasSprinting && !shouldDoCrit() && !wTapActive) {
-            mc.player.setSprinting(true);
-        }
-
-        return attacked;
+    if (mc.player == null || mc.interactionManager == null || target == null) {
+        return false;
+    }
+    if (!isWithinStrictAttackRange(target)) {
+        return false;
+    }
+    if (weaponSlot < 0 || weaponSlot > 8) {
+        return false;
     }
 
-    public void attack() {
-        if (isLegitFireworkHandlingAttack()) {
-            return;
-        }
-        if (target == null || !isWithinStrictAttackRange(target)) {
-            return;
-        }
+    applyVisibleSlotAndCritPrep(weaponSlot);
 
-        boolean wasSprinting = mc.player.isSprinting();
-        int targetSlot = getPreferredAttackSlot();
-        applyVisibleSlotAndCritPrep(targetSlot);
-
-        boolean blocking = preAttack();
+    boolean blocking = preAttack();
+    boolean attacked = false;
+    if (!(target instanceof PlayerEntity pl)
+            || !pl.isUsingItem()
+            || pl.getOffHandStack().getItem() != Items.SHIELD
+            || ignoreShield.getValue()) {
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
         triggerWTap();
         long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
         aimDrift.markAttack(cdMs);
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-        postAttack(blocking);
+        attacked = true;
+    }
+    postAttack(blocking);
 
-        if (wasSprinting && !shouldDoCrit() && !wTapActive) {
-            mc.player.setSprinting(true);
-        }
+    return attacked;
+    }
+    
+    public void attack() {
+    if (isLegitFireworkHandlingAttack()) {
+        return;
+    }
+    if (target == null || !isWithinStrictAttackRange(target)) {
+        return;
     }
 
+    int targetSlot = getPreferredAttackSlot();
+    applyVisibleSlotAndCritPrep(targetSlot);
+
+    boolean blocking = preAttack();
+    mc.interactionManager.attackEntity(mc.player, target);
+    swingHand();
+    triggerWTap();
+    long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+    aimDrift.markAttack(cdMs);
+    hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+    postAttack(blocking);
+     }
+    
     private void triggerWTap() {
         if (mc.player == null || target == null)
             return;
