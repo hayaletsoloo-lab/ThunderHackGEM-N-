@@ -272,7 +272,7 @@ public class ElytraHelper extends Module {
         }
     }
 
-        private void processLegitFireworkAndAttack() {
+    private void processLegitFireworkAndAttack() {
         if (mc.player == null || mc.interactionManager == null || mc.getNetworkHandler() == null) return;
         if (!legitFirework.getValue()) return;
 
@@ -297,22 +297,6 @@ public class ElytraHelper extends Module {
         if (inRange && rotatedToTarget && Aura.target != null && ModuleManager.aura != null && ModuleManager.aura.isEnabled()) {
             if (attackSlot != -1) {
                 ModuleManager.aura.executeLegitFireworkAttack(attackSlot);
-            }
-            return;
-        }
-
-        if (attackSlot != -1 && mc.player.getInventory().selectedSlot == fwSlot) {
-            switchToSlot(attackSlot);
-        }
-        }
-    
-    
-
-        if (cooldownReady && mc.player.isFallFlying()) {
-            switchToSlot(fwSlot);
-            sendPolarSafeFireworkUse(Hand.MAIN_HAND);
-            if (attackSlot != -1 && attackSlot != fwSlot) {
-                switchToSlot(attackSlot);
             }
             return;
         }
@@ -424,4 +408,4 @@ public class ElytraHelper extends Module {
         Legit,
         Rage
     }
-        }
+}
