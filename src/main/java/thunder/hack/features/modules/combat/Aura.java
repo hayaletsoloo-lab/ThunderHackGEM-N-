@@ -315,9 +315,9 @@ public class Aura extends Module {
         mc.player.getInventory().selectedSlot = slot;
         if (mc.getNetworkHandler() != null) {
             mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+            }
         }
-    }
-    
+    } 
     public boolean executeLegitFireworkAttack(int weaponSlot) {
     if (mc.player == null || mc.interactionManager == null || target == null) {
         return false;
