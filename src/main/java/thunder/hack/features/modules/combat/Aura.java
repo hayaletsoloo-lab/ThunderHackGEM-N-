@@ -8,14 +8,12 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.mob.AnimalEntity;
+import net.minecraft.entity.mob.CatEntity;
 import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.SlimeEntity;
-import net.minecraft.entity.passive.AnimalEntity;
-import net.minecraft.entity.passive.CatEntity;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireballEntity;
@@ -226,6 +224,11 @@ public class Aura extends Module {
         return helper != null && helper.canSwitchFromFirework();
     }
 
+    private boolean isLegitFireworkHandlingAttack() {
+        ElytraHelper helper = ElytraHelper.getInstance();
+        return helper != null && helper.isLegitFireworkActive();
+    }
+
     public void auraLogic() {
         if (!haveWeapon()) {
             target = null;
@@ -252,6 +255,9 @@ public class Aura extends Module {
                 : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
 
         if (readyForAttack && cooldownReady && isWithinStrictAttackRange(target)) {
+            if (isLegitFireworkHandlingAttack()) {
+                return;
+            }
             if (shieldBreaker(false)) {
                 return;
             }
@@ -291,8 +297,57 @@ public class Aura extends Module {
                 || (rotationMode.is(Mode.Interact) && (interactTicks.getValue() <= 1
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1.0, 0.0)).iterator().hasNext()));
     }
+    public boolean executeLegitFireworkAttack(int weaponSlot) {
+        if (mc.player == null || mc.interactionManager == null || target == null) {
+            return false;
+        }
+        if (!isWithinStrictAttackRange(target)) {
+            return false;
+        }
+        if (weaponSlot < 0 || weaponSlot > 8) {
+            return false;
+        }
+
+        int prevSlot = mc.player.getInventory().selectedSlot;
+        if (prevSlot != weaponSlot) {
+            mc.player.getInventory().selectedSlot = weaponSlot;
+            sendPacket(new UpdateSelectedSlotC2SPacket(weaponSlot));
+        }
+
+        boolean wasSprinting = mc.player.isSprinting();
+        ElytraHelper helper = ElytraHelper.getInstance();
+        boolean glideCrit = helper != null && helper.canGlideCritNow();
+        if (glideCrit) {
+            mc.player.setSprinting(false);
+        }
+
+        boolean blocking = preAttack();
+        boolean attacked = false;
+        if (!(target instanceof PlayerEntity pl)
+                || !pl.isUsingItem()
+                || pl.getOffHandStack().getItem() != Items.SHIELD
+                || ignoreShield.getValue()) {
+            mc.interactionManager.attackEntity(mc.player, target);
+            swingHand();
+            triggerWTap();
+            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+            aimDrift.markAttack(cdMs);
+            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+            attacked = true;
+        }
+        postAttack(blocking);
+
+        if (wasSprinting && !glideCrit) {
+            mc.player.setSprinting(true);
+        }
+
+        return attacked;
+    }
 
     public void attack() {
+        if (isLegitFireworkHandlingAttack()) {
+            return;
+        }
         if (target == null || !isWithinStrictAttackRange(target)) {
             return;
         }
@@ -452,7 +507,7 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-    }
+                        }
         public void calcRotations(boolean ready) {
         if (target == null || mc.player == null) {
             return;
@@ -749,7 +804,7 @@ public class Aura extends Module {
             ModuleManager.rotations.resetAuraSync();
         }
     }
-        public float getSquaredRotateDistance() {
+       public float getSquaredRotateDistance() {
         float dst = getRange();
         dst += Math.min(3.0f, aimRange.getValue());
         if (rotationMode.getValue() != Mode.Track || rayTrace.getValue() == RayTrace.OFF) {
