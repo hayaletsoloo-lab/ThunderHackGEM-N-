@@ -8,10 +8,12 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
 import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.events.impl.PlayerUpdateEvent;
 import thunder.hack.features.modules.Module;
@@ -50,11 +52,11 @@ public class ElytraHelper extends Module {
     }
 
     public int getSavedLastSlot() {
-        return savedLastSlot;
+        return isValidReturnSlot(savedLastSlot) ? savedLastSlot : findValidReturnSlot();
     }
 
     public boolean isValidLastSlot(int slot) {
-        return slot >= 0 && slot <= 8;
+        return isValidReturnSlot(slot);
     }
 
     public int findFireworkHotbarSlot() {
@@ -67,8 +69,105 @@ public class ElytraHelper extends Module {
         return -1;
     }
 
+    private boolean isValidReturnSlot(int slot) {
+        if (mc.player == null || slot < 0 || slot > 8) return false;
+        ItemStack stack = mc.player.getInventory().getStack(slot);
+        if (stack.isEmpty()) return false;
+        return stack.getItem() != Items.FIREWORK_ROCKET;
+    }
+
+    private int findValidReturnSlot() {
+        if (mc.player == null) return -1;
+        if (isValidReturnSlot(savedLastSlot)) {
+            return savedLastSlot;
+        }
+        for (int i = 0; i < 9; i++) {
+            if (isValidReturnSlot(i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void recordCurrentWeaponSlotIfValid() {
+        if (mc.player == null) return;
+        int current = mc.player.getInventory().selectedSlot;
+        if (isValidReturnSlot(current)) {
+            savedLastSlot = current;
+        }
+    }
+
     public void markFireworkUsed() {
         fireworkTimer.reset();
+    }
+
+    private boolean isFireworkCooldownReady() {
+        return fireworkTimer.passedMs(650L);
+    }
+
+    private boolean hasAttackRangeToTarget() {
+        if (mc.player == null || Aura.target == null || !Aura.target.isAlive() || Aura.target.isRemoved()) {
+            return false;
+        }
+        double reach = Math.min(3.0, ModuleManager.aura != null ? ModuleManager.aura.attackRange.getValue() : 3.0);
+        return mc.player.getEyePos().squaredDistanceTo(Aura.target.getBoundingBox().getCenter()) <= reach * reach;
+    }
+
+    private boolean hasRotationLockToTarget() {
+        if (mc.player == null || Aura.target == null || ModuleManager.aura == null) {
+            return false;
+        }
+        return ModuleManager.aura.isAttackWindowActive();
+    }
+
+    private boolean canGlideCritNow() {
+        if (mc.player == null) return false;
+        boolean gliding = mc.player.isFallFlying();
+        boolean glideOrFalling = gliding || (!mc.player.isOnGround() && mc.player.getVelocity().y < -0.05);
+        boolean noBlock = !mc.player.hasStatusEffect(StatusEffects.BLINDNESS) && !mc.player.isSubmergedInWater();
+        return glideOrFalling && noBlock;
+    }
+
+    // Polar açı kontrolü: mevcut/aura rotasyonuna yakın, hafif jitter'lı ve pitch sınırına oturan açı üretir
+    private float getPolarSafeYaw() {
+        if (mc.player == null) return 0.0f;
+        float baseYaw = mc.player.getYaw();
+        if (ModuleManager.aura != null && ModuleManager.aura.isEnabled() && Aura.target != null) {
+            float auraYaw = ModuleManager.aura.rotationYaw;
+            float diff = MathHelper.wrapDegrees(auraYaw - baseYaw);
+            baseYaw = MathHelper.wrapDegrees(baseYaw + MathHelper.clamp(diff, -18.0f, 18.0f));
+        }
+        float yawJitter = (float) ((Math.random() * 2.0 - 1.0) * 1.4f);
+        return MathHelper.wrapDegrees(baseYaw + yawJitter);
+    }
+
+    private float getPolarSafePitch() {
+        if (mc.player == null) return 0.0f;
+        float basePitch = mc.player.getPitch();
+        if (ModuleManager.aura != null && ModuleManager.aura.isEnabled() && Aura.target != null) {
+            float auraPitch = ModuleManager.aura.rotationPitch;
+            float diff = auraPitch - basePitch;
+            basePitch = basePitch + MathHelper.clamp(diff, -10.0f, 10.0f);
+        }
+        float pitchJitter = (float) ((Math.random() * 2.0 - 1.0) * 0.9f);
+        return MathHelper.clamp(basePitch + pitchJitter, -90.0f, 90.0f);
+    }
+
+    private void sendPolarSafeFireworkUse(Hand hand) {
+        if (mc.player == null || mc.getNetworkHandler() == null) return;
+        float yaw = getPolarSafeYaw();
+        float pitch = getPolarSafePitch();
+        sendSequencedPacket(id -> new PlayerInteractItemC2SPacket(hand, id, yaw, pitch));
+        mc.player.swingHand(hand);
+        markFireworkUsed();
+    }
+
+    private void switchToSlot(int slot) {
+        if (mc.player == null || mc.getNetworkHandler() == null || slot < 0 || slot > 8) return;
+        if (mc.player.getInventory().selectedSlot != slot) {
+            mc.player.getInventory().selectedSlot = slot;
+            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+        }
     }
 
     public boolean canSwitchFromFirework() {
@@ -77,11 +176,14 @@ public class ElytraHelper extends Module {
         if (fwSlot == -1 || mc.player.getInventory().selectedSlot != fwSlot) {
             return true;
         }
+        if (legitFirework.getValue()) {
+            return isFireworkCooldownReady() && hasAttackRangeToTarget() && hasRotationLockToTarget();
+        }
         if (!fireworkTimer.passedMs(250L)) {
             return false;
         }
         if (ModuleManager.aura != null && ModuleManager.aura.isEnabled() && Aura.target != null) {
-            double maxReach = ModuleManager.aura.attackRange.getValue();
+            double maxReach = Math.min(3.0, ModuleManager.aura.attackRange.getValue());
             if (mc.player.distanceTo(Aura.target) <= maxReach) {
                 return ModuleManager.aura.isAttackWindowActive();
             }
@@ -122,34 +224,33 @@ public class ElytraHelper extends Module {
     public void useFireworkRocket() {
         if (mc.player == null || mc.interactionManager == null || mc.getNetworkHandler() == null) return;
         if (!mc.player.isFallFlying()) return;
-        if (!fireworkTimer.passedMs(650L)) return;
+        if (!isFireworkCooldownReady()) return;
+
+        recordCurrentWeaponSlotIfValid();
 
         int hotbarSlot = findFireworkHotbarSlot();
         int prevSlot = mc.player.getInventory().selectedSlot;
 
         if (hotbarSlot != -1) {
-            savedLastSlot = prevSlot;
-            if (prevSlot != hotbarSlot) {
-                mc.player.getInventory().selectedSlot = hotbarSlot;
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(hotbarSlot));
+            if (isValidReturnSlot(prevSlot)) {
+                savedLastSlot = prevSlot;
             }
-            mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
-            mc.player.swingHand(Hand.MAIN_HAND);
-            markFireworkUsed();
+            switchToSlot(hotbarSlot);
+            sendPolarSafeFireworkUse(Hand.MAIN_HAND);
 
-            if (!legitFirework.getValue() && prevSlot != hotbarSlot) {
-                mc.player.getInventory().selectedSlot = prevSlot;
-                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(prevSlot));
+            // legitFirework kapalıyken düz silent swap: fişek basar basmaz önceki slota geri döner
+            if (!legitFirework.getValue() && prevSlot != hotbarSlot && isValidReturnSlot(prevSlot)) {
+                switchToSlot(prevSlot);
             }
         } else {
             int invSlot = findItemSlot(Items.FIREWORK_ROCKET);
             if (invSlot != -1 && prevSlot >= 0 && prevSlot <= 8) {
-                savedLastSlot = prevSlot;
+                if (isValidReturnSlot(prevSlot)) {
+                    savedLastSlot = prevSlot;
+                }
                 int syncId = mc.player.currentScreenHandler.syncId;
                 mc.interactionManager.clickSlot(syncId, invSlot, prevSlot, SlotActionType.SWAP, mc.player);
-                mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
-                mc.player.swingHand(Hand.MAIN_HAND);
-                markFireworkUsed();
+                sendPolarSafeFireworkUse(Hand.MAIN_HAND);
                 if (!legitSwap.getValue()) {
                     mc.interactionManager.clickSlot(syncId, invSlot, prevSlot, SlotActionType.SWAP, mc.player);
                 }
@@ -157,9 +258,52 @@ public class ElytraHelper extends Module {
         }
     }
 
+    private void processLegitFireworkAndAttack() {
+        if (mc.player == null || mc.interactionManager == null || mc.getNetworkHandler() == null) return;
+        if (!legitFirework.getValue()) return;
+
+        recordCurrentWeaponSlotIfValid();
+        int fwSlot = findFireworkHotbarSlot();
+        if (fwSlot == -1) return;
+
+        switchToSlot(fwSlot);
+
+        boolean cooldownReady = isFireworkCooldownReady();
+        boolean inRange = hasAttackRangeToTarget();
+        boolean rotatedToTarget = hasRotationLockToTarget();
+
+        if (cooldownReady && inRange && rotatedToTarget && Aura.target != null) {
+            int attackSlot = findValidReturnSlot();
+            if (attackSlot != -1) {
+                boolean wasSprinting = mc.player.isSprinting();
+                if (canGlideCritNow()) {
+                    mc.player.setSprinting(false);
+                }
+
+                switchToSlot(attackSlot);
+                mc.interactionManager.attackEntity(mc.player, Aura.target);
+                mc.player.swingHand(Hand.MAIN_HAND);
+
+                if (wasSprinting && !canGlideCritNow()) {
+                    mc.player.setSprinting(true);
+                }
+
+                switchToSlot(fwSlot);
+                markFireworkUsed();
+                return;
+            }
+        }
+
+        if (cooldownReady && mc.player.isFallFlying()) {
+            sendPolarSafeFireworkUse(Hand.MAIN_HAND);
+        }
+    }
+
     @EventHandler
     public void onUpdate(PlayerUpdateEvent event) {
         if (mc.player == null || mc.world == null) return;
+
+        recordCurrentWeaponSlotIfValid();
 
         if (actionCooldownTicks > 0) {
             actionCooldownTicks--;
@@ -184,6 +328,10 @@ public class ElytraHelper extends Module {
             jumpToggleTicks = 2;
         } else {
             airTicks++;
+        }
+
+        if (legitFirework.getValue()) {
+            processLegitFireworkAndAttack();
         }
 
         if (swapFirework.getValue() && mc.currentScreen == null && mc.getWindow() != null) {
