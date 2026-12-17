@@ -280,12 +280,12 @@ public class ElytraHelper extends Module {
         int fwSlot = findFireworkHotbarSlot();
         if (fwSlot == -1) return;
 
+        int attackSlot = findValidReturnSlot();
         boolean cooldownReady = isFireworkCooldownReady();
         boolean inRange = hasAttackRangeToTarget();
         boolean rotatedToTarget = hasRotationLockToTarget();
 
         if (cooldownReady && inRange && rotatedToTarget && Aura.target != null && ModuleManager.aura != null && ModuleManager.aura.isEnabled()) {
-            int attackSlot = findValidReturnSlot();
             if (attackSlot != -1) {
                 boolean attacked = ModuleManager.aura.executeLegitFireworkAttack(attackSlot);
                 if (attacked) {
@@ -295,10 +295,17 @@ public class ElytraHelper extends Module {
             }
         }
 
-        switchToSlot(fwSlot);
-
         if (cooldownReady && mc.player.isFallFlying()) {
+            switchToSlot(fwSlot);
             sendPolarSafeFireworkUse(Hand.MAIN_HAND);
+            if (attackSlot != -1 && attackSlot != fwSlot) {
+                switchToSlot(attackSlot);
+            }
+            return;
+        }
+
+        if (attackSlot != -1 && mc.player.getInventory().selectedSlot == fwSlot) {
+            switchToSlot(attackSlot);
         }
     }
 
@@ -404,4 +411,4 @@ public class ElytraHelper extends Module {
         Legit,
         Rage
     }
-}
+        }
