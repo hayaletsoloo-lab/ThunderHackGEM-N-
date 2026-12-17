@@ -155,6 +155,7 @@ public class Aura extends Module {
     private final AimDrift aimDrift = new AimDrift();
     private final AuraAimController aimController = new AuraAimController(aimDrift);
     private final AuraCritController critController = new AuraCritController();
+    private boolean critTapSprintLocked = false;
     private World lastWorld;
     public Box resolvedBox;
     static boolean wasTargeted = false;
@@ -297,6 +298,46 @@ public class Aura extends Module {
                 : rotationYaw;
         return fixMovementVector(fixYaw, movementInput, speed);
     }
+
+    private boolean isCritTapActive() {
+        if (mc.player == null || target == null) return false;
+        if (!smartCrit.getValue().isEnabled()) return false;
+        if (mc.player.isOnGround() || mc.player.isFallFlying() || mc.player.isSubmergedInWater() || mc.player.isClimbing()) {
+            return false;
+        }
+        boolean fallingOrCritWindow = (mc.player.getVelocity().y < -0.02 || mc.player.fallDistance > 0.02f);
+        float minCd = Math.min(0.85f, attackCooldown.getValue());
+        boolean cooldownReady = oldDelay.getValue().isEnabled()
+                ? hitTicks <= 0
+                : (getAttackCooldown() >= minCd && hitTicks <= 0);
+        return fallingOrCritWindow && cooldownReady && isWithinStrictAttackRange(target);
+    }
+
+    private void applyCritTapSprintReset() {
+        if (mc.player == null) return;
+        if (isCritTapActive()) {
+            if (mc.player.isSprinting()) {
+                mc.player.setSprinting(false);
+            }
+            if (mc.options != null && mc.options.sprintKey != null && mc.options.sprintKey.isPressed()) {
+                mc.options.sprintKey.setPressed(false);
+                critTapSprintLocked = true;
+            }
+        } else if (critTapSprintLocked) {
+            releaseCritTapSprintLock();
+        }
+    }
+
+     private void releaseCritTapSprintLock() {
+        critTapSprintLocked = false;
+        if (mc.player != null && mc.currentScreen == null && mc.options != null && mc.options.sprintKey != null) {
+            long handle = mc.getWindow().getHandle();
+            int sprintKeyCode = mc.options.sprintKey.getDefaultKey().getCode();
+            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+            mc.options.sprintKey.setPressed(physicallyHeld);
+        }
+    }
+    
 
     public void auraLogic() {
         if (!haveWeapon()) {
