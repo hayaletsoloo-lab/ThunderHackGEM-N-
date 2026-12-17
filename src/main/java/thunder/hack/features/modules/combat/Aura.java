@@ -206,7 +206,7 @@ public class Aura extends Module {
         boolean cooldownReady = oldDelay.getValue().isEnabled()
                 ? hitTicks <= 0
                 : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
-        return readyForAttack && cooldownReady;
+        return readyForAttack && cooldownReady && isCritReadyForAttack();
     }
 
     private boolean isRotationLockedOnTarget() {
@@ -231,6 +231,31 @@ public class Aura extends Module {
         return helper != null && helper.isLegitFireworkActive();
     }
 
+    private boolean isCritReadyForAttack() {
+        if (mc.player == null) return true;
+        if (!smartCrit.getValue().isEnabled()) return true;
+
+        boolean cooldownReady = oldDelay.getValue().isEnabled()
+                ? hitTicks <= 0
+                : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
+        if (!cooldownReady) {
+            return false;
+        }
+
+        if (mc.player.isFallFlying()) {
+            return mc.player.getVelocity().y <= 0.05;
+        }
+
+        if (!mc.player.isOnGround()) {
+            float minFall = shouldRandomizeFallDistance()
+                    ? MathUtility.random(0.08f, 0.14f)
+                    : Math.max(0.08f, critFallDistance.getValue());
+            return mc.player.getVelocity().y < -0.02 && mc.player.fallDistance >= minFall;
+        }
+
+        return autoCrit();
+    }
+
     public void auraLogic() {
         if (!haveWeapon()) {
             target = null;
@@ -239,6 +264,7 @@ public class Aura extends Module {
         handleKill();
         updateTarget();
         if (target == null) {
+            restoreForwardKeyIfWTapping();
             if (ModuleManager.rotations != null) {
                 ModuleManager.rotations.resetAuraSync();
             }
@@ -256,7 +282,7 @@ public class Aura extends Module {
                 ? hitTicks <= 0
                 : (getAttackCooldown() >= attackCooldown.getValue() && hitTicks <= 0);
 
-        if (readyForAttack && cooldownReady && isWithinStrictAttackRange(target)) {
+        if (readyForAttack && cooldownReady && isCritReadyForAttack() && isWithinStrictAttackRange(target)) {
             if (isLegitFireworkHandlingAttack()) {
                 return;
             }
@@ -305,83 +331,107 @@ public class Aura extends Module {
         if (mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.hasStatusEffect(StatusEffects.SLOWNESS)) return false;
         if (isAboveWater()) return false;
         if (mc.player.isFallFlying()) return true;
-        float minFall = shouldRandomizeFallDistance() ? MathUtility.random(0.05f, 0.11f) : Math.min(critFallDistance.getValue(), 0.06f);
-        return mc.player.fallDistance > minFall || mc.player.getVelocity().y < -0.04;
+        float minFall = shouldRandomizeFallDistance() ? MathUtility.random(0.08f, 0.14f) : Math.max(0.08f, critFallDistance.getValue());
+        return mc.player.fallDistance >= minFall && mc.player.getVelocity().y < -0.02;
     }
 
     private void applyVisibleSlotAndCritPrep(int slot) {
-    if (mc.player == null) return;
-    if (slot >= 0 && slot <= 8 && mc.player.getInventory().selectedSlot != slot) {
-        mc.player.getInventory().selectedSlot = slot;
-        if (mc.getNetworkHandler() != null) {
-            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
+        if (mc.player == null) return;
+        if (slot >= 0 && slot <= 8 && mc.player.getInventory().selectedSlot != slot) {
+            mc.player.getInventory().selectedSlot = slot;
+            if (mc.getNetworkHandler() != null) {
+                mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
             }
         }
-    } 
+    }
+
     public boolean executeLegitFireworkAttack(int weaponSlot) {
-    if (mc.player == null || mc.interactionManager == null || target == null) {
-        return false;
-    }
-    if (!isWithinStrictAttackRange(target)) {
-        return false;
-    }
-    if (weaponSlot < 0 || weaponSlot > 8) {
-        return false;
+        if (mc.player == null || mc.interactionManager == null || target == null) {
+            return false;
+        }
+        if (!isCritReadyForAttack() || !isWithinStrictAttackRange(target)) {
+            return false;
+        }
+        if (weaponSlot < 0 || weaponSlot > 8) {
+            return false;
+        }
+
+        applyVisibleSlotAndCritPrep(weaponSlot);
+
+        boolean blocking = preAttack();
+        boolean attacked = false;
+        if (!(target instanceof PlayerEntity pl)
+                || !pl.isUsingItem()
+                || pl.getOffHandStack().getItem() != Items.SHIELD
+                || ignoreShield.getValue()) {
+            mc.interactionManager.attackEntity(mc.player, target);
+            swingHand();
+            triggerWTap();
+            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+            aimDrift.markAttack(cdMs);
+            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+            attacked = true;
+        }
+        postAttack(blocking);
+
+        return attacked;
     }
 
-    applyVisibleSlotAndCritPrep(weaponSlot);
+    public void attack() {
+        if (isLegitFireworkHandlingAttack()) {
+            return;
+        }
+        if (target == null || !isCritReadyForAttack() || !isWithinStrictAttackRange(target)) {
+            return;
+        }
 
-    boolean blocking = preAttack();
-    boolean attacked = false;
-    if (!(target instanceof PlayerEntity pl)
-            || !pl.isUsingItem()
-            || pl.getOffHandStack().getItem() != Items.SHIELD
-            || ignoreShield.getValue()) {
+        int targetSlot = getPreferredAttackSlot();
+        applyVisibleSlotAndCritPrep(targetSlot);
+
+        boolean blocking = preAttack();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
         triggerWTap();
         long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
         aimDrift.markAttack(cdMs);
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-        attacked = true;
-    }
-    postAttack(blocking);
-
-    return attacked;
-    }
-    
-    public void attack() {
-    if (isLegitFireworkHandlingAttack()) {
-        return;
-    }
-    if (target == null || !isWithinStrictAttackRange(target)) {
-        return;
+        postAttack(blocking);
     }
 
-    int targetSlot = getPreferredAttackSlot();
-    applyVisibleSlotAndCritPrep(targetSlot);
-
-    boolean blocking = preAttack();
-    mc.interactionManager.attackEntity(mc.player, target);
-    swingHand();
-    triggerWTap();
-    long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
-    aimDrift.markAttack(cdMs);
-    hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-    postAttack(blocking);
-     }
-    
     private void triggerWTap() {
-        if (mc.player == null || target == null)
+        if (mc.player == null || target == null || mc.currentScreen != null) {
             return;
-        if (mc.player.isSneaking() || !mc.options.forwardKey.isPressed())
+        }
+        if (mc.player.isSneaking() || mc.player.isFallFlying() || !mc.player.isOnGround()) {
             return;
-        if (mc.player.squaredDistanceTo(target) > 9.0)
+        }
+        if (smartCrit.getValue().isEnabled() && (onlySpace.getValue() || autoJump.getValue() || mc.options.jumpKey.isPressed())) {
             return;
+        }
+        if (!mc.player.isSprinting() || !mc.options.forwardKey.isPressed()) {
+            return;
+        }
+        if (mc.player.squaredDistanceTo(target) > 9.0) {
+            return;
+        }
 
-        wTapTicks = 2;
+        wTapTicks = 1;
         wTapActive = true;
         mc.options.forwardKey.setPressed(false);
+    }
+
+    private void restoreForwardKeyIfWTapping() {
+        if (!wTapActive) {
+            return;
+        }
+        wTapActive = false;
+        wTapTicks = 0;
+        if (mc.player != null && mc.currentScreen == null) {
+            long handle = mc.getWindow().getHandle();
+            int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
+            boolean physicallyHeld = InputUtil.isKeyPressed(handle, keyCode);
+            mc.options.forwardKey.setPressed(physicallyHeld);
+        }
     }
 
     private boolean preAttack() {
@@ -431,7 +481,7 @@ public class Aura extends Module {
     private boolean autoCrit() {
         if (mc.player == null) return false;
         if (shouldDoCrit()) return true;
-        float minFallDist = shouldRandomizeFallDistance() ? MathUtility.random(0.08f, 0.14f) : critFallDistance.getValue();
+        float minFallDist = shouldRandomizeFallDistance() ? MathUtility.random(0.08f, 0.14f) : Math.max(0.08f, critFallDistance.getValue());
         return critController.canCrit(
                 hitTicks,
                 pauseInInventory.getValue(),
@@ -499,7 +549,8 @@ public class Aura extends Module {
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
     }
-        public void calcRotations(boolean ready) {
+
+    public void calcRotations(boolean ready) {
         if (target == null || mc.player == null) {
             return;
         }
@@ -526,7 +577,7 @@ public class Aura extends Module {
         float driftSpread = inFront ? 0.25f : 0.65f;
         Vec3d targetVec = aimDrift.update(target, driftSpread, 0.06f, rawTargetVec);
 
-                if (target instanceof LivingEntity livingTarget && !mc.player.isFallFlying()) {
+        if (target instanceof LivingEntity livingTarget && !mc.player.isFallFlying()) {
             boolean playerGliding = mc.player.isFallFlying();
             boolean targetGliding = livingTarget.isFallFlying();
             boolean chaseActive = elytra.getValue() && playerGliding && targetGliding;
@@ -552,7 +603,6 @@ public class Aura extends Module {
                     AuraAimController.UpdateMode.TICK
             );
         }
-            
 
         float[] aim = PlayerManager.calcAngle(targetVec);
         float targetYaw = aim[0];
@@ -636,24 +686,15 @@ public class Aura extends Module {
 
         return forward.dotProduct(toPlayer) > 0.35;
     }
-
-    @EventHandler
+        @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
         if (wTapTicks > 0) {
             wTapTicks--;
-            if (wTapActive) {
+            if (wTapActive && wTapTicks > 0) {
                 mc.options.forwardKey.setPressed(false);
             }
             if (wTapTicks == 0) {
-                wTapActive = false;
-                if (mc.player != null && mc.currentScreen == null) {
-                    long handle = mc.getWindow().getHandle();
-                    int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
-                    boolean physicallyHeld = InputUtil.isKeyPressed(handle, keyCode);
-                    if (physicallyHeld) {
-                        mc.options.forwardKey.setPressed(true);
-                    }
-                }
+                restoreForwardKeyIfWTapping();
             }
         }
 
@@ -663,6 +704,7 @@ public class Aura extends Module {
 
         if (mc.world != lastWorld) {
             target = null;
+            restoreForwardKeyIfWTapping();
             aimController.reset();
             critController.reset();
             lastWorld = mc.world;
@@ -784,14 +826,7 @@ public class Aura extends Module {
         target = null;
         aimController.reset();
         critController.reset();
-        if (wTapActive && mc.player != null && mc.currentScreen == null) {
-            long handle = mc.getWindow().getHandle();
-            int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
-            boolean physicallyHeld = InputUtil.isKeyPressed(handle, keyCode);
-            mc.options.forwardKey.setPressed(physicallyHeld);
-        }
-        wTapTicks = 0;
-        wTapActive = false;
+        restoreForwardKeyIfWTapping();
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
