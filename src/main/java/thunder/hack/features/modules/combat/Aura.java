@@ -156,6 +156,7 @@ public class Aura extends Module {
     private final AuraAimController aimController = new AuraAimController(aimDrift);
     private final AuraCritController critController = new AuraCritController();
     private boolean critTapSprintLocked = false;
+    private double lastTargetDist = 0.0;
     private World lastWorld;
     public Box resolvedBox;
     static boolean wasTargeted = false;
@@ -229,6 +230,19 @@ public class Aura extends Module {
         return helper != null && helper.isLegitFireworkActive();
     }
 
+    private boolean isCritRestricted() {
+        if (mc.player == null) return true;
+        return mc.player.hasStatusEffect(StatusEffects.BLINDNESS)
+                || mc.player.hasStatusEffect(StatusEffects.LEVITATION)
+                || mc.player.hasStatusEffect(StatusEffects.SLOW_FALLING)
+                || mc.player.isInLava()
+                || mc.player.inPowderSnow
+                || mc.player.isClimbing()
+                || mc.player.hasVehicle()
+                || mc.player.getAbilities().flying
+                || (mc.player.isTouchingWater() && !mc.options.jumpKey.isPressed());
+    }
+
     private boolean isCritReadyForAttack() {
         if (mc.player == null) return true;
         if (!smartCrit.getValue().isEnabled()) return true;
@@ -240,18 +254,63 @@ public class Aura extends Module {
             return false;
         }
 
+        if (isCritRestricted()) {
+            return true;
+        }
+
         if (mc.player.isFallFlying()) {
             return mc.player.getVelocity().y <= 0.05;
         }
 
-        if (!mc.player.isOnGround()) {
-            float minFall = shouldRandomizeFallDistance()
-                    ? MathUtility.random(0.08f, 0.14f)
-                    : Math.max(0.08f, critFallDistance.getValue());
-            return mc.player.getVelocity().y < -0.02 && mc.player.fallDistance >= minFall;
+        boolean fallingCrit = !mc.player.isOnGround() && mc.player.fallDistance > 0.0f;
+        boolean needSpace = onlySpace.getValue() && mc.player.isOnGround() && mc.options.jumpKey.isPressed();
+        if (fallingCrit || needSpace) {
+            if (isCritTapActive() && mc.player.isSprinting()) {
+                mc.player.setSprinting(false);
+            }
+            return true;
         }
 
         return autoCrit();
+    }
+
+    private boolean isCritTapActive() {
+        if (mc.player == null || target == null) return false;
+        if (!smartCrit.getValue().isEnabled() || isCritRestricted()) return false;
+        if (mc.player.isOnGround() || mc.player.isFallFlying() || mc.player.isSubmergedInWater() || mc.player.isClimbing()) {
+            return false;
+        }
+        boolean fallingCrit = mc.player.getVelocity().y < -0.05 && mc.player.fallDistance > 0.0f;
+        float minCd = Math.min(0.85f, attackCooldown.getValue());
+        boolean cooldownReady = oldDelay.getValue().isEnabled()
+                ? hitTicks <= 0
+                : (getAttackCooldown() >= minCd && hitTicks <= 0);
+        return fallingCrit && cooldownReady && isWithinStrictAttackRange(target);
+    }
+
+    private void applyCritTapSprintReset() {
+        if (mc.player == null) return;
+        if (isCritTapActive()) {
+            if (mc.player.isSprinting()) {
+                mc.player.setSprinting(false);
+            }
+            if (mc.options != null && mc.options.sprintKey != null && mc.options.sprintKey.isPressed()) {
+                mc.options.sprintKey.setPressed(false);
+                critTapSprintLocked = true;
+            }
+        } else if (critTapSprintLocked) {
+            releaseCritTapSprintLock();
+        }
+    }
+
+    private void releaseCritTapSprintLock() {
+        critTapSprintLocked = false;
+        if (mc.player != null && mc.currentScreen == null && mc.options != null && mc.options.sprintKey != null) {
+            long handle = mc.getWindow().getHandle();
+            int sprintKeyCode = mc.options.sprintKey.getDefaultKey().getCode();
+            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+            mc.options.sprintKey.setPressed(physicallyHeld);
+        }
     }
 
     private Vec3d fixMovementVector(float fixYaw, Vec3d movementInput, float speed) {
@@ -280,60 +339,24 @@ public class Aura extends Module {
         return fixMovementVector(fixYaw, movementInput, speed);
     }
 
-    private boolean isCritTapActive() {
-        if (mc.player == null || target == null) return false;
-        if (!smartCrit.getValue().isEnabled()) return false;
-        if (mc.player.isOnGround() || mc.player.isFallFlying() || mc.player.isSubmergedInWater() || mc.player.isClimbing()) {
-            return false;
-        }
-        boolean fallingOrCritWindow = (mc.player.getVelocity().y < -0.02 || mc.player.fallDistance > 0.02f);
-        float minCd = Math.min(0.85f, attackCooldown.getValue());
-        boolean cooldownReady = oldDelay.getValue().isEnabled()
-                ? hitTicks <= 0
-                : (getAttackCooldown() >= minCd && hitTicks <= 0);
-        return fallingOrCritWindow && cooldownReady && isWithinStrictAttackRange(target);
-    }
-
-    private void applyCritTapSprintReset() {
-        if (mc.player == null) return;
-        if (isCritTapActive()) {
-            if (mc.player.isSprinting()) {
-                mc.player.setSprinting(false);
-            }
-            if (mc.options != null && mc.options.sprintKey != null && mc.options.sprintKey.isPressed()) {
-                mc.options.sprintKey.setPressed(false);
-                critTapSprintLocked = true;
-            }
-        } else if (critTapSprintLocked) {
-            releaseCritTapSprintLock();
-        }
-    }
-
-        private void releaseCritTapSprintLock() {
-        critTapSprintLocked = false;
-        if (mc.player != null && mc.currentScreen == null && mc.options != null && mc.options.sprintKey != null) {
-            long handle = mc.getWindow().getHandle();
-            int sprintKeyCode = mc.options.sprintKey.getDefaultKey().getCode();
-            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
-            mc.options.sprintKey.setPressed(physicallyHeld);
-         }
-    }
-    
     public void auraLogic() {
         if (!haveWeapon()) {
             target = null;
+            lastTargetDist = 0.0;
             releaseCritTapSprintLock();
             return;
         }
         handleKill();
         updateTarget();
         if (target == null) {
+            lastTargetDist = 0.0;
             releaseCritTapSprintLock();
             if (ModuleManager.rotations != null) {
                 ModuleManager.rotations.resetAuraSync();
             }
             return;
         }
+        lastTargetDist = mc.player.distanceTo(target);
         applyCritTapSprintReset();
         boolean readyForAttack;
         if (grimRayTrace.getValue()) {
@@ -393,7 +416,7 @@ public class Aura extends Module {
         private boolean shouldDoCrit() {
         if (mc.player == null || !smartCrit.getValue().isEnabled()) return false;
         if (mc.player.isOnGround() && !mc.player.isFallFlying()) return false;
-        if (mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.hasStatusEffect(StatusEffects.SLOWNESS)) return false;
+        if (isCritRestricted()) return false;
         if (isAboveWater()) return false;
         if (mc.player.isFallFlying()) return true;
         float minFall = shouldRandomizeFallDistance() ? MathUtility.random(0.08f, 0.14f) : Math.max(0.08f, critFallDistance.getValue());
@@ -723,6 +746,7 @@ public class Aura extends Module {
 
         if (mc.world != lastWorld) {
             target = null;
+            lastTargetDist = 0.0;
             releaseCritTapSprintLock();
             aimController.reset();
             critController.reset();
@@ -799,6 +823,7 @@ public class Aura extends Module {
     public void onEnable() {
         target = null;
         critTapSprintLocked = false;
+        lastTargetDist = 0.0;
         lookingAtHitbox = false;
         rotationPoint = Vec3d.ZERO;
         rotationMotion = Vec3d.ZERO;
@@ -842,6 +867,7 @@ public class Aura extends Module {
     @Override
     public void onDisable() {
         target = null;
+        lastTargetDist = 0.0;
         releaseCritTapSprintLock();
         aimController.reset();
         critController.reset();
