@@ -4,7 +4,6 @@ import baritone.api.BaritoneAPI;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.network.OtherClientPlayerEntity;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -150,8 +149,6 @@ public class Aura extends Module {
     private int hitTicks;
     private int trackticks;
     private boolean lookingAtHitbox;
-    private int wTapTicks = 0;
-    private boolean wTapActive = false;
     private int auraInitialSlot = -1;
     private final Timer delayTimer = new Timer();
     private final Timer pauseTimer = new Timer();
@@ -256,6 +253,51 @@ public class Aura extends Module {
         return autoCrit();
     }
 
+    private boolean isCritTapActive() {
+        if (mc.player == null || target == null) return false;
+        if (!smartCrit.getValue().isEnabled()) return false;
+        if (mc.player.isOnGround() || mc.player.isFallFlying() || mc.player.isSubmergedInWater() || mc.player.isClimbing()) {
+            return false;
+        }
+        boolean falling = mc.player.getVelocity().y < -0.05 && mc.player.fallDistance > 0.0f;
+        boolean cooldownReady = oldDelay.getValue().isEnabled()
+                ? hitTicks <= 0
+                : (getAttackCooldown() >= Math.max(0.85f, attackCooldown.getValue()) && hitTicks <= 0);
+        return falling && cooldownReady && isWithinStrictAttackRange(target);
+    }
+
+    private void applyCritTapSprintReset() {
+        if (mc.player != null && isCritTapActive() && mc.player.isSprinting()) {
+            mc.player.setSprinting(false);
+        }
+    }
+
+    private Vec3d fixMovementVector(float fixYaw, Vec3d movementInput, float speed) {
+        double d = movementInput.lengthSquared();
+        if (d < 1.0E-7) {
+            return Vec3d.ZERO;
+        }
+        Vec3d normalized = (d > 1.0 ? movementInput.normalize() : movementInput).multiply(speed);
+        float yawRad = fixYaw * MathHelper.RADIANS_PER_DEGREE;
+        float sin = MathHelper.sin(yawRad);
+        float cos = MathHelper.cos(yawRad);
+        return new Vec3d(
+                normalized.x * cos - normalized.z * sin,
+                normalized.y,
+                normalized.z * cos + normalized.x * sin
+        );
+    }
+
+    public Vec3d applyMovementFixVelocity(Vec3d movementInput, float speed) {
+        if (mc.player == null || target == null || rotationMode.getValue() == Mode.None) {
+            return null;
+        }
+        float fixYaw = (ModuleManager.rotations != null && !Float.isNaN(ModuleManager.rotations.fixRotation))
+                ? ModuleManager.rotations.fixRotation
+                : rotationYaw;
+        return fixMovementVector(fixYaw, movementInput, speed);
+    }
+
     public void auraLogic() {
         if (!haveWeapon()) {
             target = null;
@@ -264,12 +306,12 @@ public class Aura extends Module {
         handleKill();
         updateTarget();
         if (target == null) {
-            restoreForwardKeyIfWTapping();
             if (ModuleManager.rotations != null) {
                 ModuleManager.rotations.resetAuraSync();
             }
             return;
         }
+        applyCritTapSprintReset();
         boolean readyForAttack;
         if (grimRayTrace.getValue()) {
             readyForAttack = isRotationLockedOnTarget();
@@ -356,6 +398,7 @@ public class Aura extends Module {
             return false;
         }
 
+        applyCritTapSprintReset();
         applyVisibleSlotAndCritPrep(weaponSlot);
 
         boolean blocking = preAttack();
@@ -366,7 +409,6 @@ public class Aura extends Module {
                 || ignoreShield.getValue()) {
             mc.interactionManager.attackEntity(mc.player, target);
             swingHand();
-            triggerWTap();
             long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
             aimDrift.markAttack(cdMs);
             hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
@@ -386,52 +428,16 @@ public class Aura extends Module {
         }
 
         int targetSlot = getPreferredAttackSlot();
+        applyCritTapSprintReset();
         applyVisibleSlotAndCritPrep(targetSlot);
 
         boolean blocking = preAttack();
         mc.interactionManager.attackEntity(mc.player, target);
         swingHand();
-        triggerWTap();
         long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
         aimDrift.markAttack(cdMs);
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
         postAttack(blocking);
-    }
-
-    private void triggerWTap() {
-        if (mc.player == null || target == null || mc.currentScreen != null) {
-            return;
-        }
-        if (mc.player.isSneaking() || mc.player.isFallFlying() || !mc.player.isOnGround()) {
-            return;
-        }
-        if (smartCrit.getValue().isEnabled() && (onlySpace.getValue() || autoJump.getValue() || mc.options.jumpKey.isPressed())) {
-            return;
-        }
-        if (!mc.player.isSprinting() || !mc.options.forwardKey.isPressed()) {
-            return;
-        }
-        if (mc.player.squaredDistanceTo(target) > 9.0) {
-            return;
-        }
-
-        wTapTicks = 1;
-        wTapActive = true;
-        mc.options.forwardKey.setPressed(false);
-    }
-
-    private void restoreForwardKeyIfWTapping() {
-        if (!wTapActive) {
-            return;
-        }
-        wTapActive = false;
-        wTapTicks = 0;
-        if (mc.player != null && mc.currentScreen == null) {
-            long handle = mc.getWindow().getHandle();
-            int keyCode = mc.options.forwardKey.getDefaultKey().getCode();
-            boolean physicallyHeld = InputUtil.isKeyPressed(handle, keyCode);
-            mc.options.forwardKey.setPressed(physicallyHeld);
-        }
     }
 
     private boolean preAttack() {
@@ -688,23 +694,12 @@ public class Aura extends Module {
     }
         @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
-        if (wTapTicks > 0) {
-            wTapTicks--;
-            if (wTapActive && wTapTicks > 0) {
-                mc.options.forwardKey.setPressed(false);
-            }
-            if (wTapTicks == 0) {
-                restoreForwardKeyIfWTapping();
-            }
-        }
-
         if (critController.shouldBlockDoubleJumpFlight() && mc.player != null) {
             critController.shouldBlockDoubleJumpFlight();
         }
 
         if (mc.world != lastWorld) {
             target = null;
-            restoreForwardKeyIfWTapping();
             aimController.reset();
             critController.reset();
             lastWorld = mc.world;
@@ -780,8 +775,6 @@ public class Aura extends Module {
     public void onEnable() {
         target = null;
         lookingAtHitbox = false;
-        wTapTicks = 0;
-        wTapActive = false;
         rotationPoint = Vec3d.ZERO;
         rotationMotion = Vec3d.ZERO;
         rotationYaw = mc.player.getYaw();
@@ -826,7 +819,6 @@ public class Aura extends Module {
         target = null;
         aimController.reset();
         critController.reset();
-        restoreForwardKeyIfWTapping();
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
