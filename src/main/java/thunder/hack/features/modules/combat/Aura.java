@@ -309,16 +309,16 @@ public class Aura extends Module {
         }
     }
 
-    private void releaseCritTapSprintLock() {
+        private void releaseCritTapSprintLock() {
         critTapSprintLocked = false;
         if (mc.player != null && mc.currentScreen == null && mc.options != null && mc.options.sprintKey != null) {
             long handle = mc.getWindow().getHandle();
             int sprintKeyCode = mc.options.sprintKey.getDefaultKey().getCode();
-            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW_PRESS;
+            boolean physicallyHeld = org.lwjgl.glfw.GLFW.glfwGetKey(handle, sprintKeyCode) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
             mc.options.sprintKey.setPressed(physicallyHeld);
-        }
+         }
     }
-
+    
     public void auraLogic() {
         if (!haveWeapon()) {
             target = null;
