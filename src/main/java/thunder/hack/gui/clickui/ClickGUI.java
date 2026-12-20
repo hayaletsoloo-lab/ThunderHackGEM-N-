@@ -66,36 +66,40 @@ public class ClickGUI extends Screen {
 
     @Override
     protected void init() {
+        float gap = 8f;
+        float colWidth = Math.max(108f, ModuleManager.clickGui.moduleWidth.getValue());
+        int windowHeight = 20;
+
         if (firstOpen) {
             float offset = 0;
-            int windowHeight = 18;
-
             int halfWidth = mc.getWindow().getScaledWidth() / 2;
-            int halfWidthCats = (int) ((((float) Module.Category.values().size() - 1) / 2f) * (ModuleManager.clickGui.moduleWidth.getValue() + 4f));
+            int totalCats = 0;
+            for (Module.Category c : Managers.MODULE.getCategories()) {
+                if (c != Module.Category.HUD) totalCats++;
+            }
+            float totalSpan = totalCats * colWidth + Math.max(0, totalCats - 1) * gap;
+            float startX = halfWidth - totalSpan / 2f;
 
             for (final Module.Category category : Managers.MODULE.getCategories()) {
                 if (category == Module.Category.HUD) continue;
-                Category window = new Category(category, Managers.MODULE.getModulesByCategory(category), (halfWidth - halfWidthCats) + offset, 20, 100, windowHeight);
+                Category window = new Category(category, Managers.MODULE.getModulesByCategory(category), startX + offset, 24, colWidth, windowHeight);
                 window.setOpen(true);
                 windows.add(window);
-                offset += ModuleManager.clickGui.moduleWidth.getValue() + 2;
-                if (offset > mc.getWindow().getScaledWidth())
-                    offset = 0;
+                offset += colWidth + gap;
             }
             firstOpen = false;
         } else {
-            if (windows.getFirst().getX() < 0 || windows.getFirst().getY() < 0) {
+            if (!windows.isEmpty() && (windows.getFirst().getX() < 0 || windows.getFirst().getY() < 0)) {
                 float offset = 0;
-
                 int halfWidth = mc.getWindow().getScaledWidth() / 2;
-                int halfWidthCats = (int) (3 * (ModuleManager.clickGui.moduleWidth.getValue() + 4f));
+                int count = windows.size();
+                float totalSpan = count * colWidth + Math.max(0, count - 1) * gap;
+                float startX = halfWidth - totalSpan / 2f;
 
                 for (AbstractCategory w : windows) {
-                    w.setX((halfWidth - halfWidthCats) + offset);
-                    w.setY(20);
-                    offset += ModuleManager.clickGui.moduleWidth.getValue() + 2;
-                    if (offset > mc.getWindow().getScaledWidth())
-                        offset = 0;
+                    w.setX(startX + offset);
+                    w.setY(24);
+                    offset += colWidth + gap;
                 }
             }
         }
@@ -168,7 +172,7 @@ public class ClickGUI extends Screen {
         }
 
         if (Module.fullNullCheck()) {
-            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(0, 0, 0, 85));
+            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(10, 8, 16, 110));
         }
 
         if (ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old) {
@@ -194,22 +198,22 @@ public class ClickGUI extends Screen {
         windows.forEach(w -> w.render(context, mouseX, mouseY, delta));
 
         if (!Objects.equals(currentDescription, "") && ModuleManager.clickGui.descriptions.getValue()) {
-            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 12, new Color(16, 16, 20, 220));
-            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 16, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 1, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f));
-            FontRenderers.sf_medium.drawString(context.getMatrices(), currentDescription, mouseX + 10, mouseY + 8, new Color(235, 235, 240).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 8, 13, new Color(18, 16, 24, 230));
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 17, FontRenderers.sf_medium.getStringWidth(currentDescription) + 8, 1, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.75f));
+            FontRenderers.sf_medium.drawString(context.getMatrices(), currentDescription, mouseX + 11, mouseY + 8, new Color(235, 232, 245).getRGB());
             currentDescription = "";
         }
 
         if (ModuleManager.clickGui.tips.getValue() && !close) {
             String compactTip = isRu()
-                    ? "ЛКМ — вкл/выкл | ПКМ — настройки | Ctrl+F — поиск"
-                    : "LMB — Toggle | RMB — Settings | Ctrl+F — Search";
+                    ? "ЛКМ — вкл/выкл | ПКМ — настройки | Колёсико — прокрутка"
+                    : "LMB — Toggle | RMB — Settings | Scroll — Move";
             FontRenderers.sf_medium.drawString(
                     context.getMatrices(),
                     compactTip,
-                    6,
+                    8,
                     mc.getWindow().getScaledHeight() - 14,
-                    new Color(205, 205, 212, 205).getRGB()
+                    new Color(210, 206, 222, 205).getRGB()
             );
         }
 
@@ -221,7 +225,7 @@ public class ClickGUI extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        scrollY += (int) (verticalAmount * 5D);
+        scrollY += (int) (verticalAmount * 8D);
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
