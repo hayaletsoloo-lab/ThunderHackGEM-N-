@@ -84,8 +84,9 @@ public class ModuleButton extends AbstractButton {
 
         prevHovered = hovered;
 
-        float ix = x + 10;
-        float iy = y + height / 2f - 4f;
+        float leftPad = Math.max(6f, Math.min(10f, width * 0.07f));
+        float ix = x + leftPad;
+        float iy = y + height / 2f - 3.5f;
 
         offsetY = AnimationUtility.fast(offsetY, target_offset, 20f);
 
@@ -146,11 +147,13 @@ public class ModuleButton extends AbstractButton {
                 : (hovered ? new Color(218, 214, 230).getRGB() : new Color(156, 152, 170).getRGB());
 
         if (!module.getBind().getBind().equalsIgnoreCase("none") && !binding) {
+            String bindText = getSbind();
+            float bindW = FontRenderers.sf_medium_modules.getStringWidth(bindText);
             FontRenderers.sf_medium_modules.drawString(
                     context.getMatrices(),
-                    getSbind(),
-                    x + width - 9 - FontRenderers.sf_medium_modules.getStringWidth(getSbind()),
-                    iy + 2,
+                    bindText,
+                    x + width - 6f - bindW,
+                    iy + 1.5f,
                     new Color(160, 155, 175, 210).getRGB()
             );
         }
@@ -160,7 +163,7 @@ public class ModuleButton extends AbstractButton {
                     context.getMatrices(),
                     holdbind ? (Formatting.GRAY + "Toggle / " + Formatting.RESET + "Hold") : (Formatting.RESET + "Toggle " + Formatting.GRAY + "/ Hold"),
                     x + width - 8 - FontRenderers.sf_medium_modules.getStringWidth("Toggle/Hold"),
-                    iy + 2,
+                    iy + 1.5f,
                     Render2DEngine.applyOpacity(Color.WHITE.getRGB(), animation2)
             );
         }
@@ -170,7 +173,7 @@ public class ModuleButton extends AbstractButton {
                     context.getMatrices(),
                     "Drawn " + (module.isDrawn() ? Formatting.GREEN + "TRUE" : Formatting.RED + "FALSE"),
                     ix,
-                    iy + 2,
+                    iy + 1.5f,
                     labelColor
             );
         } else {
@@ -179,11 +182,11 @@ public class ModuleButton extends AbstractButton {
                         context.getMatrices(),
                         "PressKey",
                         ix,
-                        iy + 2,
+                        iy + 1.5f,
                         Render2DEngine.applyOpacity(labelColor, animation2)
                 );
             } else {
-                FontRenderers.sf_medium_modules.drawString(context.getMatrices(), module.getName(), ix, iy + 2, labelColor);
+                FontRenderers.sf_medium_modules.drawString(context.getMatrices(), module.getName(), ix, iy + 1.5f, labelColor);
             }
         }
     }
