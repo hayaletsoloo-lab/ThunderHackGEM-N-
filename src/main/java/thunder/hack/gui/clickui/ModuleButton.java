@@ -84,8 +84,8 @@ public class ModuleButton extends AbstractButton {
 
         prevHovered = hovered;
 
-        float ix = x + 7;
-        float iy = y + height / 2f - 3f;
+        float ix = x + 10;
+        float iy = y + height / 2f - 4f;
 
         offsetY = AnimationUtility.fast(offsetY, target_offset, 20f);
 
@@ -149,7 +149,7 @@ public class ModuleButton extends AbstractButton {
             FontRenderers.sf_medium_modules.drawString(
                     context.getMatrices(),
                     getSbind(),
-                    x + width - 7 - FontRenderers.sf_medium_modules.getStringWidth(getSbind()),
+                    x + width - 9 - FontRenderers.sf_medium_modules.getStringWidth(getSbind()),
                     iy + 2,
                     new Color(160, 155, 175, 210).getRGB()
             );
