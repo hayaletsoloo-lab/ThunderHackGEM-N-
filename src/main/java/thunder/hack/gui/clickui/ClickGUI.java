@@ -168,7 +168,7 @@ public class ClickGUI extends Screen {
         }
 
         if (Module.fullNullCheck()) {
-            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(0, 0, 0, 85).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(0, 0, 0, 85));
         }
 
         if (ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old) {
@@ -194,8 +194,8 @@ public class ClickGUI extends Screen {
         windows.forEach(w -> w.render(context, mouseX, mouseY, delta));
 
         if (!Objects.equals(currentDescription, "") && ModuleManager.clickGui.descriptions.getValue()) {
-            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 12, new Color(16, 16, 20, 220).getRGB());
-            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 16, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 1, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 12, new Color(16, 16, 20, 220));
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 16, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 1, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f));
             FontRenderers.sf_medium.drawString(context.getMatrices(), currentDescription, mouseX + 10, mouseY + 8, new Color(235, 235, 240).getRGB());
             currentDescription = "";
         }
