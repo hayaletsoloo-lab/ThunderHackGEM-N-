@@ -94,8 +94,8 @@ public class ModuleButton extends AbstractButton {
         float offsetY = 0;
 
         if (isOpen()) {
-            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + height, width - 6, (float) getElementsHeight(), new Color(12, 12, 15, 175).getRGB());
-            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + height, 1.5f, (float) getElementsHeight(), Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + height, width - 6, (float) getElementsHeight(), new Color(12, 12, 15, 175));
+            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + height, 1.5f, (float) getElementsHeight(), Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f));
 
             for (AbstractElement element : elements) {
                 if (!element.isVisible())
@@ -135,12 +135,12 @@ public class ModuleButton extends AbstractButton {
         Color rowBg = hovered
                 ? new Color(34, 34, 42, 165)
                 : new Color(22, 22, 28, 95);
-        Render2DEngine.drawRect(context.getMatrices(), x + 3, y + 1f, width - 6, height - 2, rowBg.getRGB());
+        Render2DEngine.drawRect(context.getMatrices(), x + 3, y + 1f, width - 6, height - 2, rowBg);
 
         if (module.isEnabled()) {
             Color activeAccent = HudEditor.getColor(0);
-            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + 1f, 2f, height - 2, Render2DEngine.applyOpacity(activeAccent, 0.9f).getRGB());
-            Render2DEngine.drawRect(context.getMatrices(), x + 5, y + height - 2f, width - 8, 1f, Render2DEngine.applyOpacity(activeAccent, 0.35f).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + 1f, 2f, height - 2, Render2DEngine.applyOpacity(activeAccent, 0.9f));
+            Render2DEngine.drawRect(context.getMatrices(), x + 5, y + height - 2f, width - 8, 1f, Render2DEngine.applyOpacity(activeAccent, 0.35f));
         }
 
         int labelColor = module.isEnabled()
