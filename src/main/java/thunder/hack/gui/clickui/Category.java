@@ -65,7 +65,7 @@ public class Category extends AbstractCategory {
         Color accentLine = HudEditor.getColor(0);
 
         if (isOpen()) {
-            Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() + height - 2, width - 4, catHeight + 2, panelBg.getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() + height - 2, width - 4, catHeight + 2, panelBg);
 
             if (!(ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old || getButtonsHeight() < ModuleManager.clickGui.catHeight.getValue())) {
                 Render2DEngine.addWindow(context.getMatrices(), getX() + 2, getY() + height - 2, getX() + width - 2, (getY() + height - 2) + (float) ((ModuleManager.clickGui.catHeight.getValue())), 1f);
@@ -92,8 +92,8 @@ public class Category extends AbstractCategory {
         if (popStack)
             Render2DEngine.popWindow();
 
-        Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() - 2, width - 4, height, headerBg.getRGB());
-        Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() + height - 3, width - 4, 1f, Render2DEngine.applyOpacity(accentLine, 0.75f).getRGB());
+        Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() - 2, width - 4, height, headerBg);
+        Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() + height - 3, width - 4, 1f, Render2DEngine.applyOpacity(accentLine, 0.75f));
         FontRenderers.categories.drawCenteredString(context.getMatrices(), getName(), getX() + width / 2f, getY() + height / 2f - 5f, new Color(240, 240, 245).getRGB());
 
         context.getMatrices().pop();
