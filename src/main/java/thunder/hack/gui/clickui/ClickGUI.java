@@ -66,9 +66,9 @@ public class ClickGUI extends Screen {
 
     @Override
     protected void init() {
-        float gap = 10f;
-        float colWidth = Math.max(114f, ModuleManager.clickGui.moduleWidth.getValue());
-        int windowHeight = 22;
+        float gap = 16f;
+        float colWidth = Math.max(168f, ModuleManager.clickGui.moduleWidth.getValue() * 1.45f);
+        int windowHeight = 28;
 
         if (firstOpen) {
             float offset = 0;
@@ -82,7 +82,7 @@ public class ClickGUI extends Screen {
 
             for (final Module.Category category : Managers.MODULE.getCategories()) {
                 if (category == Module.Category.HUD) continue;
-                Category window = new Category(category, Managers.MODULE.getModulesByCategory(category), startX + offset, 28, colWidth, windowHeight);
+                Category window = new Category(category, Managers.MODULE.getModulesByCategory(category), startX + offset, 34, colWidth, windowHeight);
                 window.setOpen(true);
                 windows.add(window);
                 offset += colWidth + gap;
@@ -98,7 +98,7 @@ public class ClickGUI extends Screen {
 
                 for (AbstractCategory w : windows) {
                     w.setX(startX + offset);
-                    w.setY(28);
+                    w.setY(34);
                     offset += colWidth + gap;
                 }
             }
