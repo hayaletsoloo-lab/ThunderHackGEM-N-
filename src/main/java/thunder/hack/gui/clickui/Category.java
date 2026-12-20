@@ -5,7 +5,6 @@ import thunder.hack.ThunderHack;
 import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.client.BaritoneSettings;
-import thunder.hack.features.modules.client.HudEditor;
 import thunder.hack.gui.font.FontRenderers;
 import thunder.hack.utility.render.Render2DEngine;
 import thunder.hack.utility.render.animation.AnimationUtility;
@@ -41,11 +40,11 @@ public class Category extends AbstractCategory {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
 
-        setWidth(Math.max(108f, ModuleManager.clickGui.moduleWidth.getValue()));
+        setWidth(Math.max(114f, ModuleManager.clickGui.moduleWidth.getValue()));
 
         float maxVisibleHeight = Math.min(
                 (float) getButtonsHeight(),
-                Math.max(140f, mc.getWindow().getScaledHeight() - getY() - height - 24f)
+                Math.max(150f, mc.getWindow().getScaledHeight() - getY() - height - 32f)
         );
         catHeight = AnimationUtility.fast(catHeight, maxVisibleHeight, 30f);
 
@@ -53,9 +52,9 @@ public class Category extends AbstractCategory {
 
         context.getMatrices().push();
 
-        Color panelBg = new Color(18, 16, 24, 210);
-        Color headerBg = new Color(24, 21, 32, 235);
-        Color dividerColor = new Color(65, 58, 82, 140);
+        Color panelBg = new Color(20, 17, 28, 215);
+        Color headerBg = new Color(26, 22, 36, 238);
+        Color dividerColor = new Color(75, 65, 95, 130);
 
         float bodyTop = getY() + height;
 
@@ -65,9 +64,9 @@ public class Category extends AbstractCategory {
 
             for (AbstractButton button : buttons) {
                 button.setY(bodyTop + moduleOffset);
-                button.setX(getX() + 4);
-                button.setWidth(width - 8);
-                button.setHeight(Math.max(14, ModuleManager.clickGui.moduleHeight.getValue()));
+                button.setX(getX() + 6);
+                button.setWidth(width - 12);
+                button.setHeight(Math.max(15, ModuleManager.clickGui.moduleHeight.getValue()));
                 button.render(context, mouseX, mouseY, delta);
             }
 
@@ -75,7 +74,7 @@ public class Category extends AbstractCategory {
         }
 
         Render2DEngine.drawRect(context.getMatrices(), getX(), getY(), width, height, headerBg);
-        Render2DEngine.drawRect(context.getMatrices(), getX() + 6, bodyTop - 1, width - 12, 1f, dividerColor);
+        Render2DEngine.drawRect(context.getMatrices(), getX() + 8, bodyTop - 1, width - 16, 1f, dividerColor);
         FontRenderers.categories.drawCenteredString(
                 context.getMatrices(),
                 getName(),
@@ -137,7 +136,7 @@ public class Category extends AbstractCategory {
     }
 
     private void updatePosition() {
-        float offsetY = 2f;
+        float offsetY = 4f;
         for (AbstractButton button : buttons) {
             button.setTargetOffset(offsetY);
             if (button instanceof ModuleButton mbutton) {
@@ -149,7 +148,7 @@ public class Category extends AbstractCategory {
                     offsetY += 2f;
                 }
             }
-            offsetY += button.getHeight() + 1f;
+            offsetY += button.getHeight() + 2f;
         }
     }
 
@@ -162,14 +161,14 @@ public class Category extends AbstractCategory {
     }
 
     public double getButtonsHeight() {
-        double height = 4;
+        double height = 6;
         for (AbstractButton button : buttons) {
             if (button instanceof ModuleButton mbutton) {
                 if (mbutton.isOpen())
                     height += 2f;
                 height += mbutton.getElementsHeight();
             }
-            height += button.getHeight() + 1f;
+            height += button.getHeight() + 2f;
         }
         return height;
     }
