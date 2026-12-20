@@ -66,9 +66,9 @@ public class ClickGUI extends Screen {
 
     @Override
     protected void init() {
-        float gap = 8f;
-        float colWidth = Math.max(108f, ModuleManager.clickGui.moduleWidth.getValue());
-        int windowHeight = 20;
+        float gap = 10f;
+        float colWidth = Math.max(114f, ModuleManager.clickGui.moduleWidth.getValue());
+        int windowHeight = 22;
 
         if (firstOpen) {
             float offset = 0;
@@ -82,7 +82,7 @@ public class ClickGUI extends Screen {
 
             for (final Module.Category category : Managers.MODULE.getCategories()) {
                 if (category == Module.Category.HUD) continue;
-                Category window = new Category(category, Managers.MODULE.getModulesByCategory(category), startX + offset, 24, colWidth, windowHeight);
+                Category window = new Category(category, Managers.MODULE.getModulesByCategory(category), startX + offset, 28, colWidth, windowHeight);
                 window.setOpen(true);
                 windows.add(window);
                 offset += colWidth + gap;
@@ -98,7 +98,7 @@ public class ClickGUI extends Screen {
 
                 for (AbstractCategory w : windows) {
                     w.setX(startX + offset);
-                    w.setY(24);
+                    w.setY(28);
                     offset += colWidth + gap;
                 }
             }
@@ -172,7 +172,7 @@ public class ClickGUI extends Screen {
         }
 
         if (Module.fullNullCheck()) {
-            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(10, 8, 16, 110));
+            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(12, 10, 18, 120));
         }
 
         if (ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old) {
@@ -198,7 +198,7 @@ public class ClickGUI extends Screen {
         windows.forEach(w -> w.render(context, mouseX, mouseY, delta));
 
         if (!Objects.equals(currentDescription, "") && ModuleManager.clickGui.descriptions.getValue()) {
-            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 8, 13, new Color(18, 16, 24, 230));
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 8, 13, new Color(20, 17, 28, 235));
             Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 17, FontRenderers.sf_medium.getStringWidth(currentDescription) + 8, 1, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.75f));
             FontRenderers.sf_medium.drawString(context.getMatrices(), currentDescription, mouseX + 11, mouseY + 8, new Color(235, 232, 245).getRGB());
             currentDescription = "";
