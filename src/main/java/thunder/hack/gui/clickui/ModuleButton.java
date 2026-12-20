@@ -7,11 +7,9 @@ import net.minecraft.util.Formatting;
 import org.jetbrains.annotations.NotNull;
 import org.lwjgl.glfw.GLFW;
 import thunder.hack.core.Managers;
-import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.features.cmd.Command;
 import thunder.hack.features.hud.impl.TargetHud;
 import thunder.hack.features.modules.Module;
-import thunder.hack.features.modules.client.ClickGui;
 import thunder.hack.features.modules.client.HudEditor;
 import thunder.hack.gui.clickui.impl.*;
 import thunder.hack.gui.font.FontRenderers;
@@ -86,7 +84,7 @@ public class ModuleButton extends AbstractButton {
 
         prevHovered = hovered;
 
-        float ix = x + 5;
+        float ix = x + 6;
         float iy = y + height / 2f - 3f;
 
         offsetY = AnimationUtility.fast(offsetY, target_offset, 20f);
@@ -94,8 +92,8 @@ public class ModuleButton extends AbstractButton {
         float offsetY = 0;
 
         if (isOpen()) {
-            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + height, width - 6, (float) getElementsHeight(), new Color(12, 12, 15, 175));
-            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + height, 1.5f, (float) getElementsHeight(), Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f));
+            Render2DEngine.drawRect(context.getMatrices(), x + 2, y + height, width - 4, (float) getElementsHeight(), new Color(14, 12, 20, 190));
+            Render2DEngine.drawRect(context.getMatrices(), x + 2, y + height, 2f, (float) getElementsHeight(), Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.8f));
 
             for (AbstractElement element : elements) {
                 if (!element.isVisible())
@@ -132,28 +130,28 @@ public class ModuleButton extends AbstractButton {
 
         category_animation = fast(category_animation, offsetY, 20);
 
-        Color rowBg = hovered
-                ? new Color(34, 34, 42, 165)
-                : new Color(22, 22, 28, 95);
-        Render2DEngine.drawRect(context.getMatrices(), x + 3, y + 1f, width - 6, height - 2, rowBg);
+        Color rowBg = module.isEnabled()
+                ? new Color(56, 44, 76, 175)
+                : (hovered ? new Color(36, 32, 48, 165) : new Color(25, 22, 34, 110));
+
+        Render2DEngine.drawRect(context.getMatrices(), x, y, width, height, rowBg);
 
         if (module.isEnabled()) {
-            Color activeAccent = HudEditor.getColor(0);
-            Render2DEngine.drawRect(context.getMatrices(), x + 3, y + 1f, 2f, height - 2, Render2DEngine.applyOpacity(activeAccent, 0.9f));
-            Render2DEngine.drawRect(context.getMatrices(), x + 5, y + height - 2f, width - 8, 1f, Render2DEngine.applyOpacity(activeAccent, 0.35f));
+            Color accent = HudEditor.getColor(0);
+            Render2DEngine.drawRect(context.getMatrices(), x, y, 2.5f, height, Render2DEngine.applyOpacity(accent, 0.9f));
         }
 
         int labelColor = module.isEnabled()
-                ? new Color(250, 250, 255).getRGB()
-                : (hovered ? new Color(215, 215, 222).getRGB() : new Color(155, 155, 165).getRGB());
+                ? new Color(252, 250, 255).getRGB()
+                : (hovered ? new Color(215, 210, 228).getRGB() : new Color(152, 148, 166).getRGB());
 
         if (!module.getBind().getBind().equalsIgnoreCase("none") && !binding) {
             FontRenderers.sf_medium_modules.drawString(
                     context.getMatrices(),
                     getSbind(),
-                    x + width - 10 - FontRenderers.sf_medium_modules.getStringWidth(getSbind()),
-                    y + 6,
-                    new Color(145, 145, 155, 210).getRGB()
+                    x + width - 7 - FontRenderers.sf_medium_modules.getStringWidth(getSbind()),
+                    iy + 2,
+                    new Color(155, 150, 170, 210).getRGB()
             );
         }
 
@@ -161,7 +159,7 @@ public class ModuleButton extends AbstractButton {
             FontRenderers.sf_medium_modules.drawString(
                     context.getMatrices(),
                     holdbind ? (Formatting.GRAY + "Toggle / " + Formatting.RESET + "Hold") : (Formatting.RESET + "Toggle " + Formatting.GRAY + "/ Hold"),
-                    x + width - 11 - FontRenderers.sf_medium_modules.getStringWidth("Toggle/Hold"),
+                    x + width - 8 - FontRenderers.sf_medium_modules.getStringWidth("Toggle/Hold"),
                     iy + 2,
                     Render2DEngine.applyOpacity(Color.WHITE.getRGB(), animation2)
             );
@@ -171,7 +169,7 @@ public class ModuleButton extends AbstractButton {
             FontRenderers.sf_medium_modules.drawString(
                     context.getMatrices(),
                     "Drawn " + (module.isDrawn() ? Formatting.GREEN + "TRUE" : Formatting.RED + "FALSE"),
-                    ix + 2f,
+                    ix,
                     iy + 2,
                     labelColor
             );
@@ -180,16 +178,12 @@ public class ModuleButton extends AbstractButton {
                 FontRenderers.sf_medium_modules.drawString(
                         context.getMatrices(),
                         "PressKey",
-                        ix + 1f,
+                        ix,
                         iy + 2,
                         Render2DEngine.applyOpacity(labelColor, animation2)
                 );
             } else {
-                if (ModuleManager.clickGui.textSide.getValue() == ClickGui.TextSide.Left) {
-                    FontRenderers.sf_medium_modules.drawString(context.getMatrices(), module.getName(), ix + 3f, iy + 2, labelColor);
-                } else {
-                    FontRenderers.sf_medium_modules.drawCenteredString(context.getMatrices(), module.getName(), ix + getWidth() / 2 - 4, iy + 2, labelColor);
-                }
+                FontRenderers.sf_medium_modules.drawString(context.getMatrices(), module.getName(), ix, iy + 2, labelColor);
             }
         }
     }
