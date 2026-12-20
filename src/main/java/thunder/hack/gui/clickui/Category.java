@@ -13,6 +13,8 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
+import static thunder.hack.features.modules.Module.mc;
+
 public class Category extends AbstractCategory {
     private boolean scrollHover;
     private final List<AbstractButton> buttons;
@@ -34,17 +36,32 @@ public class Category extends AbstractCategory {
         buttons.forEach(AbstractButton::init);
     }
 
+    private float getResponsiveRowHeight() {
+        int scaledHeight = mc.getWindow().getScaledHeight();
+        int scaledWidth = mc.getWindow().getScaledWidth();
+        float availableForSeven = (scaledHeight - getY() - height - 28f) / 7.5f;
+        float baseRow = Math.max(14f, ModuleManager.clickGui.moduleHeight.getValue() * 1.35f);
+        float scaleFactor = Math.max(0.75f, Math.min(1.45f, scaledWidth / 1280f));
+        return Math.max(13f, Math.min(baseRow * scaleFactor, Math.max(13f, availableForSeven)));
+    }
+
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
 
-        setWidth(Math.max(168f, ModuleManager.clickGui.moduleWidth.getValue() * 1.45f));
+        int scaledWidth = mc.getWindow().getScaledWidth();
+        int scaledHeight = mc.getWindow().getScaledHeight();
+        int totalCats = ClickGUI.windows != null && !ClickGUI.windows.isEmpty() ? ClickGUI.windows.size() : 6;
 
-        float rowHeight = Math.max(22f, ModuleManager.clickGui.moduleHeight.getValue() * 1.55f);
+        setWidth(ClickGUI.getResponsiveColumnWidth(scaledWidth, totalCats));
+        setHeight(ClickGUI.getResponsiveHeaderHeight(scaledHeight));
+
+        float rowHeight = getResponsiveRowHeight();
         float rowStep = rowHeight + 2f;
         float sevenModulesHeight = (rowStep * 7f) + 6f;
+        float screenLimitHeight = Math.max(90f, scaledHeight - getY() - height - 22f);
 
-        float maxVisibleHeight = Math.min((float) getButtonsHeight(), sevenModulesHeight);
+        float maxVisibleHeight = Math.min((float) getButtonsHeight(), Math.min(sevenModulesHeight, screenLimitHeight));
         catHeight = AnimationUtility.fast(catHeight, maxVisibleHeight, 30f);
 
         scrollHover = Render2DEngine.isHovered(mouseX, mouseY, getX(), getY() + height, width, catHeight);
@@ -56,6 +73,7 @@ public class Category extends AbstractCategory {
         Color dividerColor = new Color(75, 65, 95, 130);
 
         float bodyTop = getY() + height;
+        float sidePad = Math.max(4f, Math.min(8f, width * 0.05f));
 
         if (isOpen()) {
             Render2DEngine.drawRect(context.getMatrices(), getX(), bodyTop, width, catHeight, panelBg);
@@ -63,8 +81,8 @@ public class Category extends AbstractCategory {
 
             for (AbstractButton button : buttons) {
                 button.setY(bodyTop + moduleOffset);
-                button.setX(getX() + 8);
-                button.setWidth(width - 16);
+                button.setX(getX() + sidePad);
+                button.setWidth(width - sidePad * 2f);
                 button.setHeight((int) rowHeight);
                 button.render(context, mouseX, mouseY, delta);
             }
@@ -73,12 +91,12 @@ public class Category extends AbstractCategory {
         }
 
         Render2DEngine.drawRect(context.getMatrices(), getX(), getY(), width, height, headerBg);
-        Render2DEngine.drawRect(context.getMatrices(), getX() + 10, bodyTop - 1, width - 20, 1f, dividerColor);
+        Render2DEngine.drawRect(context.getMatrices(), getX() + sidePad, bodyTop - 1, width - sidePad * 2f, 1f, dividerColor);
         FontRenderers.categories.drawCenteredString(
                 context.getMatrices(),
                 getName(),
                 getX() + width / 2f,
-                getY() + height / 2f - 5.5f,
+                getY() + height / 2f - 4.5f,
                 new Color(242, 240, 248).getRGB()
         );
 
@@ -135,7 +153,7 @@ public class Category extends AbstractCategory {
     }
 
     private void updatePosition() {
-        float rowHeight = Math.max(22f, ModuleManager.clickGui.moduleHeight.getValue() * 1.55f);
+        float rowHeight = getResponsiveRowHeight();
         float offsetY = 4f;
         for (AbstractButton button : buttons) {
             button.setTargetOffset(offsetY);
@@ -162,6 +180,7 @@ public class Category extends AbstractCategory {
     }
 
     public double getButtonsHeight() {
+        float rowHeight = getResponsiveRowHeight();
         double height = 6;
         for (AbstractButton button : buttons) {
             if (button instanceof ModuleButton mbutton) {
@@ -169,7 +188,7 @@ public class Category extends AbstractCategory {
                     height += 2f;
                 height += mbutton.getElementsHeight();
             }
-            height += button.getHeight() + 2f;
+            height += rowHeight + 2f;
         }
         return height;
     }
