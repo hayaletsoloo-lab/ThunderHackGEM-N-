@@ -5,9 +5,7 @@ import thunder.hack.ThunderHack;
 import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.features.modules.Module;
 import thunder.hack.features.modules.client.BaritoneSettings;
-import thunder.hack.features.modules.client.ClickGui;
 import thunder.hack.features.modules.client.HudEditor;
-import thunder.hack.gui.clickui.impl.SearchBar;
 import thunder.hack.gui.font.FontRenderers;
 import thunder.hack.utility.render.Render2DEngine;
 import thunder.hack.utility.render.animation.AnimationUtility;
@@ -15,6 +13,8 @@ import thunder.hack.utility.render.animation.AnimationUtility;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+
+import static thunder.hack.features.modules.Module.mc;
 
 public class Category extends AbstractCategory {
     private boolean scrollHover;
@@ -25,9 +25,6 @@ public class Category extends AbstractCategory {
     public Category(Module.Category category, ArrayList<Module> features, float x, float y, float width, float height) {
         super(category.getName(), x, y, width, height);
         buttons = new ArrayList<>();
-
-        if (category.getName().equals("Client"))
-            buttons.add(new SearchBar());
 
         features.forEach(feature -> {
             if (!(feature instanceof BaritoneSettings) || ThunderHack.baritone)
@@ -44,57 +41,48 @@ public class Category extends AbstractCategory {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
 
-        setWidth(ModuleManager.clickGui.moduleWidth.getValue());
+        setWidth(Math.max(108f, ModuleManager.clickGui.moduleWidth.getValue()));
 
-        scrollHover = Render2DEngine.isHovered(mouseX, mouseY, getX(), getY() + height, width, catHeight + 20);
+        float maxVisibleHeight = Math.min(
+                (float) getButtonsHeight(),
+                Math.max(140f, mc.getWindow().getScaledHeight() - getY() - height - 24f)
+        );
+        catHeight = AnimationUtility.fast(catHeight, maxVisibleHeight, 30f);
+
+        scrollHover = Render2DEngine.isHovered(mouseX, mouseY, getX(), getY() + height, width, catHeight);
 
         context.getMatrices().push();
 
-        boolean popStack = false;
+        Color panelBg = new Color(18, 16, 24, 210);
+        Color headerBg = new Color(24, 21, 32, 235);
+        Color dividerColor = new Color(65, 58, 82, 140);
 
-        float height1;
-        if (ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old || getButtonsHeight() < ModuleManager.clickGui.catHeight.getValue())
-            height1 = (float) getButtonsHeight();
-        else
-            height1 = (float) ((ModuleManager.clickGui.catHeight.getValue()));
-
-        catHeight = AnimationUtility.fast(catHeight, height1, 30f);
-
-        Color panelBg = new Color(16, 16, 20, 195);
-        Color headerBg = new Color(22, 22, 28, 225);
-        Color accentLine = HudEditor.getColor(0);
+        float bodyTop = getY() + height;
 
         if (isOpen()) {
-            Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() + height - 2, width - 4, catHeight + 2, panelBg);
-
-            if (!(ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old || getButtonsHeight() < ModuleManager.clickGui.catHeight.getValue())) {
-                Render2DEngine.addWindow(context.getMatrices(), getX() + 2, getY() + height - 2, getX() + width - 2, (getY() + height - 2) + (float) ((ModuleManager.clickGui.catHeight.getValue())), 1f);
-                popStack = true;
-            }
+            Render2DEngine.drawRect(context.getMatrices(), getX(), bodyTop, width, catHeight, panelBg);
+            Render2DEngine.addWindow(context.getMatrices(), getX(), bodyTop, getX() + width, bodyTop + catHeight, 1f);
 
             for (AbstractButton button : buttons) {
-                if (button instanceof ModuleButton mb && SearchBar.listening && !mb.module.getName().toLowerCase().contains(SearchBar.moduleName.toLowerCase()))
-                    continue;
-
-                if (popStack && buttons.getFirst().getY() + moduleOffset < getY() + height) {
-                    button.setY(getY() + height + moduleOffset);
-                } else {
-                    button.setY(getY() + height);
-                    moduleOffset = 0f;
-                }
-                button.setX(getX() + 2);
-                button.setWidth(width - 4);
-                button.setHeight(ModuleManager.clickGui.moduleHeight.getValue());
+                button.setY(bodyTop + moduleOffset);
+                button.setX(getX() + 4);
+                button.setWidth(width - 8);
+                button.setHeight(Math.max(14, ModuleManager.clickGui.moduleHeight.getValue()));
                 button.render(context, mouseX, mouseY, delta);
             }
+
+            Render2DEngine.popWindow();
         }
 
-        if (popStack)
-            Render2DEngine.popWindow();
-
-        Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() - 2, width - 4, height, headerBg);
-        Render2DEngine.drawRect(context.getMatrices(), getX() + 2, getY() + height - 3, width - 4, 1f, Render2DEngine.applyOpacity(accentLine, 0.75f));
-        FontRenderers.categories.drawCenteredString(context.getMatrices(), getName(), getX() + width / 2f, getY() + height / 2f - 5f, new Color(240, 240, 245).getRGB());
+        Render2DEngine.drawRect(context.getMatrices(), getX(), getY(), width, height, headerBg);
+        Render2DEngine.drawRect(context.getMatrices(), getX() + 6, bodyTop - 1, width - 12, 1f, dividerColor);
+        FontRenderers.categories.drawCenteredString(
+                context.getMatrices(),
+                getName(),
+                getX() + width / 2f,
+                getY() + height / 2f - 4.5f,
+                new Color(242, 240, 248).getRGB()
+        );
 
         context.getMatrices().pop();
         updatePosition();
@@ -149,12 +137,8 @@ public class Category extends AbstractCategory {
     }
 
     private void updatePosition() {
-        float offsetY = 0;
-        float openY = 0;
+        float offsetY = 2f;
         for (AbstractButton button : buttons) {
-            if (button instanceof ModuleButton mb && SearchBar.listening && !mb.module.getName().toLowerCase().contains(SearchBar.moduleName.toLowerCase())) {
-                continue;
-            }
             button.setTargetOffset(offsetY);
             if (button instanceof ModuleButton mbutton) {
                 if (mbutton.isOpen()) {
@@ -165,7 +149,7 @@ public class Category extends AbstractCategory {
                     offsetY += 2f;
                 }
             }
-            offsetY += button.getHeight() + openY;
+            offsetY += button.getHeight() + 1f;
         }
     }
 
@@ -178,18 +162,14 @@ public class Category extends AbstractCategory {
     }
 
     public double getButtonsHeight() {
-        double height = 8;
+        double height = 4;
         for (AbstractButton button : buttons) {
-            if (button instanceof ModuleButton mb && SearchBar.listening && !mb.module.getName().toLowerCase().contains(SearchBar.moduleName.toLowerCase()))
-                continue;
-
             if (button instanceof ModuleButton mbutton) {
                 if (mbutton.isOpen())
                     height += 2f;
                 height += mbutton.getElementsHeight();
             }
-
-            height += button.getHeight();
+            height += button.getHeight() + 1f;
         }
         return height;
     }
