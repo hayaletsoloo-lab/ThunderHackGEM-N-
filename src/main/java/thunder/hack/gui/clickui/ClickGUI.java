@@ -65,23 +65,23 @@ public class ClickGUI extends Screen {
     }
 
     public static float getResponsiveGap(int scaledWidth) {
-        return Math.max(4f, Math.min(14f, scaledWidth * 0.008f));
+        return Math.max(4f, Math.min(12f, scaledWidth * 0.007f));
     }
 
     public static float getResponsiveColumnWidth(int scaledWidth, int categoryCount) {
-        if (categoryCount <= 0) return 110f;
+        if (categoryCount <= 0) return 96f;
         float gap = getResponsiveGap(scaledWidth);
-        float usableWidth = scaledWidth * 0.92f - (categoryCount - 1) * gap;
+        float usableWidth = scaledWidth * 0.78f - (categoryCount - 1) * gap;
         float rawColWidth = usableWidth / categoryCount;
-        return Math.max(68f, Math.min(220f, rawColWidth));
+        return Math.max(58f, Math.min(185f, rawColWidth));
     }
 
     public static int getResponsiveHeaderHeight(int scaledHeight) {
-        return Math.max(16, Math.min(26, (int) (scaledHeight * 0.045f)));
+        return Math.max(16, Math.min(26, (int) (scaledHeight * 0.042f)));
     }
 
     public static float getResponsiveTopY(int scaledHeight) {
-        return Math.max(12f, Math.min(36f, scaledHeight * 0.06f));
+        return Math.max(8f, Math.min(22f, scaledHeight * 0.03f));
     }
 
     private void layoutWindows(boolean forceReposition) {
