@@ -18,6 +18,7 @@ import thunder.hack.utility.render.Render2DEngine;
 import thunder.hack.utility.render.animation.AnimationUtility;
 import thunder.hack.utility.render.animation.EaseOutBack;
 
+import java.awt.Color;
 import java.util.List;
 import java.util.Objects;
 
@@ -151,14 +152,10 @@ public class ClickGUI extends Screen {
             RenderSystem.setShaderTexture(0, image.file);
 
             Render2DEngine.renderTexture(context.getMatrices(),
-
                     mc.getWindow().getScaledWidth() - image.fileWidth * imageAnimation.getAnimationd(),
                     mc.getWindow().getScaledHeight() - image.fileHeight,
-
                     image.fileWidth,
                     image.fileHeight,
-
-
                     0, 0,
                     image.fileWidth, image.fileHeight, image.fileWidth, image.fileHeight);
         }
@@ -170,10 +167,9 @@ public class ClickGUI extends Screen {
             });
         }
 
-
-        if (Module.fullNullCheck())
-            renderBackground(context, mouseX, mouseY, delta);
-        //   Render2DEngine.drawMainMenuShader(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight());
+        if (Module.fullNullCheck()) {
+            Render2DEngine.drawRect(context.getMatrices(), 0, 0, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), new Color(0, 0, 0, 85).getRGB());
+        }
 
         if (ModuleManager.clickGui.scrollMode.getValue() == ClickGui.scrollModeEn.Old) {
             for (AbstractCategory window : windows) {
@@ -188,45 +184,39 @@ public class ClickGUI extends Screen {
                 if (scrollY != 0)
                     window.setY(window.getY() + scrollY);
             }
-        } else for (AbstractCategory window : windows)
-            if (scrollY != 0)
-                window.setModuleOffset(scrollY, mouseX, mouseY);
+        } else {
+            for (AbstractCategory window : windows)
+                if (scrollY != 0)
+                    window.setModuleOffset(scrollY, mouseX, mouseY);
+        }
 
         scrollY = 0;
         windows.forEach(w -> w.render(context, mouseX, mouseY, delta));
 
         if (!Objects.equals(currentDescription, "") && ModuleManager.clickGui.descriptions.getValue()) {
-            Render2DEngine.drawHudBase(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 11, 1f, false);
-            FontRenderers.sf_medium.drawString(context.getMatrices(), currentDescription, mouseX + 10, mouseY + 8, HudEditor.getColor(0).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 5, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 12, new Color(16, 16, 20, 220).getRGB());
+            Render2DEngine.drawRect(context.getMatrices(), mouseX + 7, mouseY + 16, FontRenderers.sf_medium.getStringWidth(currentDescription) + 6, 1, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.7f).getRGB());
+            FontRenderers.sf_medium.drawString(context.getMatrices(), currentDescription, mouseX + 10, mouseY + 8, new Color(235, 235, 240).getRGB());
             currentDescription = "";
         }
 
-        if (ModuleManager.clickGui.tips.getValue() && !close)
-            FontRenderers.sf_medium.drawString(context.getMatrices(),
-                    isRu() ? "Щелкните левой кнопкой мыши, чтобы включить модуль." +
-                            "\nЩелкните правой кнопкой мыши, чтобы открыть настройки модуля." +
-                            "\nЩелкните колёсиком мыши, чтобы привязать модуль" +
-                            "\nCtrl + F, чтобы начать поиск" +
-                            "\nПерекиньте конфиг в окошко майна, чтобы загрузить его" +
-                            "\nShift + Left Mouse Click, чтобы изменить отображение модуля в Array list" +
-                            "\nЩелкните колёсиком мыши по слайдеру, чтобы ввести значение с клавиатуры." +
-                            "\nDelete + Left Mouse Click по модулю, чтобы сбросить его настройки"
-                            :
-                            "Left Mouse Click to enable module" +
-                                    "\nRight Mouse Click to open module settings" +
-                                    "\nMiddle Mouse Click to bind module" +
-                                    "\nCtrl + F to start searching" +
-                                    "\nDrag n Drop config there to load" +
-                                    "\nShift + Left Mouse Click to change module visibility in Array list" +
-                                    "\nMiddle Mouse Click on slider to enter value from keyboard" +
-                                    "\nDelete + Left Mouse Click on module to reset",
-                    5, mc.getWindow().getScaledHeight() - 80, HudEditor.getColor(0).getRGB());
+        if (ModuleManager.clickGui.tips.getValue() && !close) {
+            String compactTip = isRu()
+                    ? "ЛКМ — вкл/выкл | ПКМ — настройки | Ctrl+F — поиск"
+                    : "LMB — Toggle | RMB — Settings | Ctrl+F — Search";
+            FontRenderers.sf_medium.drawString(
+                    context.getMatrices(),
+                    compactTip,
+                    6,
+                    mc.getWindow().getScaledHeight() - 14,
+                    new Color(205, 205, 212, 205).getRGB()
+            );
+        }
 
         if (!HudElement.anyHovered && !ClickGUI.anyHovered)
             if (GLFW.glfwGetPlatform() != GLFW.GLFW_PLATFORM_WAYLAND) {
                 GLFW.glfwSetCursor(mc.getWindow().getHandle(), GLFW.glfwCreateStandardCursor(GLFW.GLFW_ARROW_CURSOR));
             }
-
     }
 
     @Override
@@ -248,7 +238,6 @@ public class ClickGUI extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        //   if (!setup && ConfigManager.firstLaunch) return false;
         windows.forEach(w -> w.mouseReleased((int) mouseX, (int) mouseY, button));
         return super.mouseReleased(mouseX, mouseY, button);
     }
