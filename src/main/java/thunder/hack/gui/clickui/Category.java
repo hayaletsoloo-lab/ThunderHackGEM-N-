@@ -39,10 +39,10 @@ public class Category extends AbstractCategory {
     private float getResponsiveRowHeight() {
         int scaledHeight = mc.getWindow().getScaledHeight();
         int scaledWidth = mc.getWindow().getScaledWidth();
-        float availableForSeven = (scaledHeight - getY() - height - 28f) / 7.5f;
-        float baseRow = Math.max(14f, ModuleManager.clickGui.moduleHeight.getValue() * 1.35f);
-        float scaleFactor = Math.max(0.75f, Math.min(1.45f, scaledWidth / 1280f));
-        return Math.max(13f, Math.min(baseRow * scaleFactor, Math.max(13f, availableForSeven)));
+        float availableTall = (scaledHeight - getY() - height - 18f) / 9.5f;
+        float baseRow = Math.max(14f, ModuleManager.clickGui.moduleHeight.getValue() * 1.25f);
+        float scaleFactor = Math.max(0.75f, Math.min(1.35f, scaledWidth / 1280f));
+        return Math.max(13f, Math.min(baseRow * scaleFactor, Math.max(13f, availableTall)));
     }
 
     @Override
@@ -58,10 +58,10 @@ public class Category extends AbstractCategory {
 
         float rowHeight = getResponsiveRowHeight();
         float rowStep = rowHeight + 2f;
-        float sevenModulesHeight = (rowStep * 7f) + 6f;
-        float screenLimitHeight = Math.max(90f, scaledHeight - getY() - height - 22f);
+        float tallModulesHeight = (rowStep * 9.5f) + 8f;
+        float screenLimitHeight = Math.max(110f, scaledHeight - getY() - height - 18f);
 
-        float maxVisibleHeight = Math.min((float) getButtonsHeight(), Math.min(sevenModulesHeight, screenLimitHeight));
+        float maxVisibleHeight = Math.min((float) getButtonsHeight(), Math.min(tallModulesHeight, screenLimitHeight));
         catHeight = AnimationUtility.fast(catHeight, maxVisibleHeight, 30f);
 
         scrollHover = Render2DEngine.isHovered(mouseX, mouseY, getX(), getY() + height, width, catHeight);
@@ -73,7 +73,7 @@ public class Category extends AbstractCategory {
         Color dividerColor = new Color(75, 65, 95, 130);
 
         float bodyTop = getY() + height;
-        float sidePad = Math.max(4f, Math.min(8f, width * 0.05f));
+        float sidePad = Math.max(3f, Math.min(7f, width * 0.045f));
 
         if (isOpen()) {
             Render2DEngine.drawRect(context.getMatrices(), getX(), bodyTop, width, catHeight, panelBg);
