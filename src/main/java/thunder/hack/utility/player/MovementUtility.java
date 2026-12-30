@@ -1,7 +1,9 @@
 package thunder.hack.utility.player;
 
+import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.util.math.MathHelper;
+import org.lwjgl.glfw.GLFW;
 import thunder.hack.core.Managers;
 import thunder.hack.events.impl.EventMove;
 import thunder.hack.features.modules.Module;
@@ -9,6 +11,55 @@ import thunder.hack.features.modules.Module;
 import static thunder.hack.features.modules.Module.mc;
 
 public final class MovementUtility {
+    private static boolean wasdSuppressedForHit = false;
+
+    public static void releaseWasdForHit() {
+        wasdSuppressedForHit = false;
+        if (mc.player == null || mc.options == null) {
+            return;
+        }
+
+        KeyBinding[] wasdKeys = {
+                mc.options.forwardKey,
+                mc.options.backKey,
+                mc.options.leftKey,
+                mc.options.rightKey
+        };
+
+        for (KeyBinding key : wasdKeys) {
+            if (key != null && key.isPressed()) {
+                key.setPressed(false);
+                wasdSuppressedForHit = true;
+            }
+        }
+    }
+
+    public static void restoreWasdAfterHit() {
+        if (!wasdSuppressedForHit) {
+            return;
+        }
+        wasdSuppressedForHit = false;
+        if (mc.player == null || mc.options == null || mc.currentScreen != null) {
+            return;
+        }
+
+        KeyBinding[] wasdKeys = {
+                mc.options.forwardKey,
+                mc.options.backKey,
+                mc.options.leftKey,
+                mc.options.rightKey
+        };
+
+        long handle = mc.getWindow().getHandle();
+        for (KeyBinding key : wasdKeys) {
+            if (key != null) {
+                int keyCode = key.getDefaultKey().getCode();
+                boolean physicallyHeld = GLFW.glfwGetKey(handle, keyCode) == GLFW.GLFW_PRESS;
+                key.setPressed(physicallyHeld);
+            }
+        }
+    }
+
     public static boolean isMoving() {
         return mc.player != null && mc.world != null && mc.player.input != null && (mc.player.input.movementForward != 0.0 || mc.player.input.movementSideways != 0.0);
     }
@@ -50,9 +101,9 @@ public final class MovementUtility {
         } else {
             if (forward != 0) {
                 if (strafe > 0) {
-                    yaw += (float) (forward > 0 ? -45 : 45);
+                    yaw += (forward > 0 ? -45 : 45);
                 } else if (strafe < 0) {
-                    yaw += (float) (forward > 0 ? 45 : -45);
+                    yaw += (forward > 0 ? 45 : -45);
                 }
                 strafe = 0;
                 if (forward > 0) {
