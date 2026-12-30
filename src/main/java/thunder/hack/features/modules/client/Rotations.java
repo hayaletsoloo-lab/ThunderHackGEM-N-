@@ -24,54 +24,57 @@ public class Rotations extends Module {
         Off, Focused, Free
     }
 
-    public float fixRotation;
+    public float fixRotation = Float.NaN;
     private float prevYaw, prevPitch;
-    private float lastBypassYaw;
+    private float lastBypassYaw = Float.NaN;
 
     private boolean canApplyMoveFix() {
         return mc.player != null && !Float.isNaN(fixRotation) && !mc.player.isRiding() && moveFix.getValue() != MoveFix.Off;
     }
 
-    // Aura'nin hesapladigi yaw degerini Rotations hareket duzeltmesiyle senkronize eder
+    private float stepWithSafeGcd(float currentYaw, float desiredYaw, float maxStepDeg) {
+        if (mc.player == null) return desiredYaw;
+        if (Float.isNaN(currentYaw)) {
+            currentYaw = mc.player.getYaw();
+        }
+        float safeMaxStep = Math.max(0.1f, Math.abs(maxStepDeg));
+        float diff = MathHelper.wrapDegrees(desiredYaw - currentYaw);
+        float clamped = MathHelper.clamp(diff, -safeMaxStep, safeMaxStep);
+
+        double sensitivity = mc.options != null && mc.options.getMouseSensitivity() != null
+                ? mc.options.getMouseSensitivity().getValue()
+                : 0.5;
+        double f = sensitivity * 0.6 + 0.2;
+        double gcd = f * f * f * 1.2;
+
+        if (gcd > 1.0E-5 && Math.abs(clamped) > gcd) {
+            double steps = Math.round(clamped / gcd);
+            clamped = (float) (steps * gcd);
+            clamped = MathHelper.clamp(clamped, -safeMaxStep, safeMaxStep);
+        }
+
+        return MathHelper.wrapDegrees(currentYaw + clamped);
+    }
+
     public void syncFromAura(float auraYaw, float maxStepDeg) {
         if (mc.player == null) return;
-        if (Float.isNaN(lastBypassYaw)) {
-            lastBypassYaw = mc.player.getYaw();
-        }
-        float diff = MathHelper.wrapDegrees(auraYaw - lastBypassYaw);
-        float clamped = MathHelper.clamp(diff, -maxStepDeg, maxStepDeg);
-
-        double gcd = Math.pow(mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2, 3.0) * 1.2;
-        if (gcd > 0.0) {
-            clamped -= (float) (clamped % gcd);
-        }
-
-        lastBypassYaw = MathHelper.wrapDegrees(lastBypassYaw + clamped);
+        lastBypassYaw = stepWithSafeGcd(lastBypassYaw, auraYaw, maxStepDeg);
         fixRotation = lastBypassYaw;
     }
 
     public void resetAuraSync() {
         if (mc.player != null) {
             lastBypassYaw = mc.player.getYaw();
-            fixRotation = mc.player.getYaw();
+            fixRotation = Float.NaN;
+        } else {
+            lastBypassYaw = Float.NaN;
+            fixRotation = Float.NaN;
         }
     }
 
-    // ElytraTarget ve combat modulleri icin kademeli/GCD uyumlu bypass yaw hesabi
     public float applyBypassYaw(float desiredYaw, float maxStepDeg) {
         if (mc.player == null) return desiredYaw;
-        if (Float.isNaN(lastBypassYaw)) {
-            lastBypassYaw = mc.player.getYaw();
-        }
-        float diff = MathHelper.wrapDegrees(desiredYaw - lastBypassYaw);
-        float clamped = MathHelper.clamp(diff, -maxStepDeg, maxStepDeg);
-
-        double gcd = Math.pow(mc.options.getMouseSensitivity().getValue() * 0.6 + 0.2, 3.0) * 1.2;
-        if (gcd > 0.0) {
-            clamped -= (float) (clamped % gcd);
-        }
-
-        lastBypassYaw = MathHelper.wrapDegrees(lastBypassYaw + clamped);
+        lastBypassYaw = stepWithSafeGcd(lastBypassYaw, desiredYaw, maxStepDeg);
         fixRotation = lastBypassYaw;
         return lastBypassYaw;
     }
@@ -83,7 +86,9 @@ public class Rotations extends Module {
         if (e.isPre()) {
             prevYaw = mc.player.getYaw();
             mc.player.setYaw(fixRotation);
-        } else mc.player.setYaw(prevYaw);
+        } else {
+            mc.player.setYaw(prevYaw);
+        }
     }
 
     public void onPlayerMove(EventFixVelocity event) {
@@ -96,13 +101,14 @@ public class Rotations extends Module {
     }
 
     public void modifyVelocity(EventPlayerTravel e) {
-        if (ModuleManager.aura.isEnabled() && ModuleManager.aura.target != null && ModuleManager.aura.rotationMode.not(Aura.Mode.None)
+        if (ModuleManager.aura.isEnabled() && Aura.target != null && ModuleManager.aura.rotationMode.not(Aura.Mode.None)
                 && ModuleManager.aura.elytraTarget.getValue() && Managers.PLAYER.ticksElytraFlying > 5) {
+            float travelYaw = !Float.isNaN(fixRotation) ? fixRotation : ModuleManager.aura.rotationYaw;
             if (e.isPre()) {
                 prevYaw = mc.player.getYaw();
                 prevPitch = mc.player.getPitch();
 
-                mc.player.setYaw(fixRotation);
+                mc.player.setYaw(travelYaw);
                 mc.player.setPitch(ModuleManager.aura.rotationPitch);
             } else {
                 mc.player.setYaw(prevYaw);
