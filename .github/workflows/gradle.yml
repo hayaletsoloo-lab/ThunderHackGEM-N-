@@ -7,13 +7,17 @@ on:
     branches: [ "main" ]
 
 concurrency:
-  group: "latest"
+  group: "${{ github.workflow }}-${{ github.ref }}"
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions: write-all
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -23,6 +27,7 @@ jobs:
           java-version: '21'
           distribution: 'zulu'
           java-package: 'jdk'
+          cache: 'gradle'
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -41,4 +46,3 @@ jobs:
           name: Latest Build
           files: build/libs/*.jar
           make_latest: true
-          
