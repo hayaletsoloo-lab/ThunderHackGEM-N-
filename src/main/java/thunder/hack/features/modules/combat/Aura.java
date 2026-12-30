@@ -54,6 +54,7 @@ import thunder.hack.utility.math.MathUtility;
 import thunder.hack.utility.player.AuraCritController;
 import thunder.hack.utility.player.InteractionUtility;
 import thunder.hack.utility.player.InventoryUtility;
+import thunder.hack.utility.player.MovementUtility;
 import thunder.hack.utility.player.PlayerUtility;
 import thunder.hack.utility.render.Render2DEngine;
 import thunder.hack.utility.render.Render3DEngine;
@@ -164,7 +165,7 @@ public class Aura extends Module {
     public Aura() {
         super("Aura", Category.COMBAT);
     }
-        private double getEffectiveAttackRange() {
+    private double getEffectiveAttackRange() {
         return Math.min(3.0, attackRange.getValue());
     }
 
@@ -413,7 +414,7 @@ public class Aura extends Module {
                 || (rotationMode.is(Mode.Interact) && (interactTicks.getValue() <= 1
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1.0, 0.0)).iterator().hasNext()));
     }
-        private boolean shouldDoCrit() {
+    private boolean shouldDoCrit() {
         if (mc.player == null || !smartCrit.getValue().isEnabled()) return false;
         if (mc.player.isOnGround() && !mc.player.isFallFlying()) return false;
         if (isCritRestricted()) return false;
@@ -446,21 +447,26 @@ public class Aura extends Module {
 
         applyCritTapSprintReset();
         applyVisibleSlotAndCritPrep(weaponSlot);
+        MovementUtility.releaseWasdForHit();
 
         boolean blocking = preAttack();
         boolean attacked = false;
-        if (!(target instanceof PlayerEntity pl)
-                || !pl.isUsingItem()
-                || pl.getOffHandStack().getItem() != Items.SHIELD
-                || ignoreShield.getValue()) {
-            mc.interactionManager.attackEntity(mc.player, target);
-            swingHand();
-            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
-            aimDrift.markAttack(cdMs);
-            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-            attacked = true;
+        try {
+            if (!(target instanceof PlayerEntity pl)
+                    || !pl.isUsingItem()
+                    || pl.getOffHandStack().getItem() != Items.SHIELD
+                    || ignoreShield.getValue()) {
+                mc.interactionManager.attackEntity(mc.player, target);
+                swingHand();
+                long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+                aimDrift.markAttack(cdMs);
+                hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+                attacked = true;
+            }
+            postAttack(blocking);
+        } finally {
+            MovementUtility.restoreWasdAfterHit();
         }
-        postAttack(blocking);
 
         return attacked;
     }
@@ -476,14 +482,19 @@ public class Aura extends Module {
         int targetSlot = getPreferredAttackSlot();
         applyCritTapSprintReset();
         applyVisibleSlotAndCritPrep(targetSlot);
+        MovementUtility.releaseWasdForHit();
 
         boolean blocking = preAttack();
-        mc.interactionManager.attackEntity(mc.player, target);
-        swingHand();
-        long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
-        aimDrift.markAttack(cdMs);
-        hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-        postAttack(blocking);
+        try {
+            mc.interactionManager.attackEntity(mc.player, target);
+            swingHand();
+            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+            aimDrift.markAttack(cdMs);
+            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+            postAttack(blocking);
+        } finally {
+            MovementUtility.restoreWasdAfterHit();
+        }
     }
 
     private boolean preAttack() {
@@ -738,7 +749,7 @@ public class Aura extends Module {
 
         return forward.dotProduct(toPlayer) > 0.35;
     }
-        @EventHandler
+    @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
         if (critController.shouldBlockDoubleJumpFlight() && mc.player != null) {
             critController.shouldBlockDoubleJumpFlight();
@@ -869,13 +880,14 @@ public class Aura extends Module {
         target = null;
         lastTargetDist = 0.0;
         releaseCritTapSprintLock();
+        MovementUtility.restoreWasdAfterHit();
         aimController.reset();
         critController.reset();
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
     }
-        public float getSquaredRotateDistance() {
+    public float getSquaredRotateDistance() {
         float aimDst = Math.min(15.0f, aimRange.getValue());
         float dst = Math.max(getRange(), aimDst);
         return dst * dst;
