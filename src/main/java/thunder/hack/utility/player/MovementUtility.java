@@ -12,9 +12,11 @@ import static thunder.hack.features.modules.Module.mc;
 
 public final class MovementUtility {
     private static boolean wasdSuppressedForHit = false;
+    private static long wasdRestoreAtMs = 0L;
 
-    public static void releaseWasdForHit() {
+    public static void releaseWasdForHit(long holdMillis) {
         wasdSuppressedForHit = false;
+        wasdRestoreAtMs = 0L;
         if (mc.player == null || mc.options == null) {
             return;
         }
@@ -32,6 +34,23 @@ public final class MovementUtility {
                 wasdSuppressedForHit = true;
             }
         }
+
+        if (wasdSuppressedForHit && holdMillis > 0L) {
+            wasdRestoreAtMs = System.currentTimeMillis() + holdMillis;
+        }
+    }
+
+    public static void releaseWasdForHit() {
+        releaseWasdForHit(20L);
+    }
+
+    public static void tickWasdSuppression() {
+        if (!wasdSuppressedForHit) {
+            return;
+        }
+        if (System.currentTimeMillis() >= wasdRestoreAtMs) {
+            restoreWasdAfterHit();
+        }
     }
 
     public static void restoreWasdAfterHit() {
@@ -39,6 +58,7 @@ public final class MovementUtility {
             return;
         }
         wasdSuppressedForHit = false;
+        wasdRestoreAtMs = 0L;
         if (mc.player == null || mc.options == null || mc.currentScreen != null) {
             return;
         }
@@ -55,7 +75,7 @@ public final class MovementUtility {
             if (key != null) {
                 int keyCode = key.getDefaultKey().getCode();
                 boolean physicallyHeld = GLFW.glfwGetKey(handle, keyCode) == GLFW.GLFW_PRESS;
-                key.setPressed(physicallyHeld);
+                key.setPressed(physicallyHeld || key.isPressed());
             }
         }
     }
