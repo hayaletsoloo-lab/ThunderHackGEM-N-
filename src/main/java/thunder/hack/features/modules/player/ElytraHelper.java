@@ -67,6 +67,17 @@ public class ElytraHelper extends Module {
         return fireworkTimer.passedMs(220L);
     }
 
+    public boolean isLegitFireworkActive() {
+        if (mc.player == null || !isEnabled() || !autoFirework.getValue()) {
+            return false;
+        }
+        if (onlyGliding.getValue() && !mc.player.isFallFlying()) {
+            return false;
+        }
+        int fwSlot = findFireworkHotbarSlot();
+        return fwSlot != -1 && (mc.player.getInventory().selectedSlot == fwSlot || !fireworkTimer.passedMs(220L));
+    }
+
     private boolean isValidReturnSlot(int slot) {
         if (mc.player == null || slot < 0 || slot > 8) return false;
         ItemStack stack = mc.player.getInventory().getStack(slot);
