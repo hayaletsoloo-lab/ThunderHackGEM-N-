@@ -993,7 +993,7 @@ public class Aura extends Module {
         };
     }
 
-    private boolean skipEntity(Entity entity) {
+        private boolean skipEntity(Entity entity) {
         if (isBullet(entity)) {
             return false;
         }
@@ -1013,7 +1013,6 @@ public class Aura extends Module {
             return true;
         }
         if (entity instanceof PlayerEntity player) {
-                    if (entity instanceof PlayerEntity player) {
             if (ModuleManager.antiBot.isEnabled() && AntiBot.bots.contains(entity)) {
                 return true;
             }
@@ -1024,8 +1023,6 @@ public class Aura extends Module {
                 return true;
             }
             if (player.getArmor() == 0 && ignoreNaked.getValue()) {
-            }
-                        if (player.getArmor() == 0 && ignoreNaked.getValue()) {
                 return true;
             }
             if (player.isInvisible() && ignoreInvisible.getValue()) {
@@ -1037,6 +1034,7 @@ public class Aura extends Module {
         }
         return !isInRange(entity) || (entity.hasCustomName() && ignoreNamed.getValue());
     }
+
     private boolean isBullet(Entity entity) {
         return (entity instanceof ShulkerBulletEntity || entity instanceof FireballEntity)
                 && entity.isAlive()
