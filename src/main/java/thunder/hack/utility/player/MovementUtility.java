@@ -1,9 +1,7 @@
 package thunder.hack.utility.player;
 
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.util.math.MathHelper;
-import org.lwjgl.glfw.GLFW;
 import thunder.hack.core.Managers;
 import thunder.hack.events.impl.EventMove;
 import thunder.hack.features.modules.Module;
@@ -11,72 +9,15 @@ import thunder.hack.features.modules.Module;
 import static thunder.hack.features.modules.Module.mc;
 
 public final class MovementUtility {
-    private static boolean wasdSuppressedForHit = false;
-    private static long wasdRestoreAtMs = 0L;
-
-    public static void releaseWasdForHit(long holdMillis) {
-        wasdSuppressedForHit = false;
-        wasdRestoreAtMs = 0L;
-        if (mc.player == null || mc.options == null) {
+    public static void stopSprintForAttack() {
+        if (mc.player == null) {
             return;
         }
-
-        KeyBinding[] wasdKeys = {
-                mc.options.forwardKey,
-                mc.options.backKey,
-                mc.options.leftKey,
-                mc.options.rightKey
-        };
-
-        for (KeyBinding key : wasdKeys) {
-            if (key != null && key.isPressed()) {
-                key.setPressed(false);
-                wasdSuppressedForHit = true;
-            }
+        if (mc.player.isSprinting()) {
+            mc.player.setSprinting(false);
         }
-
-        if (wasdSuppressedForHit && holdMillis > 0L) {
-            wasdRestoreAtMs = System.currentTimeMillis() + holdMillis;
-        }
-    }
-
-    public static void releaseWasdForHit() {
-        releaseWasdForHit(20L);
-    }
-
-    public static void tickWasdSuppression() {
-        if (!wasdSuppressedForHit) {
-            return;
-        }
-        if (System.currentTimeMillis() >= wasdRestoreAtMs) {
-            restoreWasdAfterHit();
-        }
-    }
-
-    public static void restoreWasdAfterHit() {
-        if (!wasdSuppressedForHit) {
-            return;
-        }
-        wasdSuppressedForHit = false;
-        wasdRestoreAtMs = 0L;
-        if (mc.player == null || mc.options == null || mc.currentScreen != null) {
-            return;
-        }
-
-        KeyBinding[] wasdKeys = {
-                mc.options.forwardKey,
-                mc.options.backKey,
-                mc.options.leftKey,
-                mc.options.rightKey
-        };
-
-        long handle = mc.getWindow().getHandle();
-        for (KeyBinding key : wasdKeys) {
-            if (key != null) {
-                int keyCode = key.getDefaultKey().getCode();
-                boolean physicallyHeld = GLFW.glfwGetKey(handle, keyCode) == GLFW.GLFW_PRESS;
-                key.setPressed(physicallyHeld || key.isPressed());
-            }
+        if (mc.options != null && mc.options.sprintKey != null) {
+            mc.options.sprintKey.setPressed(false);
         }
     }
 
