@@ -162,7 +162,6 @@ public class Aura extends Module {
     public Aura() {
         super("Aura", Category.COMBAT);
     }
-
     private ElytraTarget getElytraTargetModule() {
         if (!elytraTarget.getValue()) {
             return null;
@@ -245,9 +244,9 @@ public class Aura extends Module {
         Vec3d toCenter = aimTargetPos.subtract(eyePos).normalize();
         double dot = aimDir.dotProduct(toCenter);
         return dot >= 0.94;
-          }
-    
-       private boolean canLeaveFireworkForAttack() {
+    }
+
+    private boolean canLeaveFireworkForAttack() {
         ElytraHelper helper = ElytraHelper.getInstance();
         return helper != null && helper.canSwitchFromFirework();
     }
@@ -291,7 +290,6 @@ public class Aura extends Module {
 
         return autoCrit();
     }
-
     private Vec3d fixMovementVector(float fixYaw, Vec3d movementInput, float speed) {
         double d = movementInput.lengthSquared();
         if (d < 1.0E-7) {
@@ -422,7 +420,7 @@ public class Aura extends Module {
         }
 
         applyVisibleSlotAndCritPrep(weaponSlot);
-        MovementUtility.releaseWasdForHit(20L);
+        MovementUtility.stopSprintForAttack();
 
         boolean blocking = preAttack();
         boolean attacked = false;
@@ -456,7 +454,7 @@ public class Aura extends Module {
 
         int targetSlot = getPreferredAttackSlot();
         applyVisibleSlotAndCritPrep(targetSlot);
-        MovementUtility.releaseWasdForHit(20L);
+        MovementUtility.stopSprintForAttack();
 
         boolean blocking = preAttack();
         mc.interactionManager.attackEntity(mc.player, target);
@@ -567,8 +565,7 @@ public class Aura extends Module {
         hitTicks = Math.min(getHitTicks(), 1);
         return true;
     }
-
-        private void swingHand() {
+    private void swingHand() {
         switch (attackHand.getValue()) {
             case OffHand -> mc.player.swingHand(Hand.OFF_HAND);
             case MainHand -> mc.player.swingHand(Hand.MAIN_HAND);
@@ -731,8 +728,6 @@ public class Aura extends Module {
 
     @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
-        MovementUtility.tickWasdSuppression();
-
         if (critController.shouldBlockDoubleJumpFlight() && mc.player != null) {
             critController.shouldBlockDoubleJumpFlight();
         }
@@ -865,7 +860,7 @@ public class Aura extends Module {
             ModuleManager.rotations.resetAuraSync();
         }
     }
-        public float getSquaredRotateDistance() {
+    public float getSquaredRotateDistance() {
         float aimDst = Math.min(15.0f, aimRange.getValue());
         float dst = Math.max(getRange(), aimDst);
         return dst * dst;
