@@ -138,7 +138,7 @@ public class Aura extends Module {
     public final Setting<Boolean> ignoreTeam = new Setting<>("IgnoreTeam", false).addToGroup(targets);
     public final Setting<Boolean> ignoreCreative = new Setting<>("IgnoreCreative", true).addToGroup(targets);
     public final Setting<Boolean> ignoreNaked = new Setting<>("IgnoreNaked", false).addToGroup(targets);
-    public final Setting<Boolean> ignoreShield = new Setting<>("AttackShieldingEntities", true).addToGroup(targets);[span_3](start_span)[span_3](end_span)
+    public final Setting<Boolean> ignoreShield = new Setting<>("AttackShieldingEntities", true).addToGroup(targets);
     public static Entity target;
     public float rotationYaw;
     public float rotationPitch;
@@ -566,7 +566,7 @@ public class Aura extends Module {
         return true;
     }
 
-    private void swingHand() {
+        private void swingHand() {
         switch (attackHand.getValue()) {
             case OffHand -> mc.player.swingHand(Hand.OFF_HAND);
             case MainHand -> mc.player.swingHand(Hand.MAIN_HAND);
@@ -583,7 +583,9 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-           public void calcRotations(boolean ready) {
+    }
+
+    public void calcRotations(boolean ready) {
         if (target == null || mc.player == null) {
             return;
         }
@@ -855,7 +857,6 @@ public class Aura extends Module {
     public void onDisable() {
         target = null;
         lastTargetDist = 0.0;
-        MovementUtility.restoreWasdAfterHit();
         aimController.reset();
         critController.reset();
         if (ModuleManager.rotations != null) {
