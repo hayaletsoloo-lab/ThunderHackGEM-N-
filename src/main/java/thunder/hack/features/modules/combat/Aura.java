@@ -245,6 +245,8 @@ public class Aura extends Module {
         Vec3d toCenter = aimTargetPos.subtract(eyePos).normalize();
         double dot = aimDir.dotProduct(toCenter);
         return dot >= 0.94;
+          }
+    
        private boolean canLeaveFireworkForAttack() {
         ElytraHelper helper = ElytraHelper.getInstance();
         return helper != null && helper.canSwitchFromFirework();
@@ -862,6 +864,7 @@ public class Aura extends Module {
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
+    }
         public float getSquaredRotateDistance() {
         float aimDst = Math.min(15.0f, aimRange.getValue());
         float dst = Math.max(getRange(), aimDst);
