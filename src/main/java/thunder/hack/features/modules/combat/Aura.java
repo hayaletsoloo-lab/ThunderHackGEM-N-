@@ -1037,14 +1037,12 @@ public class Aura extends Module {
         }
         return !isInRange(entity) || (entity.hasCustomName() && ignoreNamed.getValue());
     }
-
     private boolean isBullet(Entity entity) {
         return (entity instanceof ShulkerBulletEntity || entity instanceof FireballEntity)
                 && entity.isAlive()
                 && PlayerUtility.squaredDistanceFromEyes(entity.getPos()) < getSquaredRotateDistance()
                 && Projectiles.getValue();
     }
-
     private boolean skipNotSelected(Entity entity) {
         if (entity instanceof SlimeEntity && !Slimes.getValue()) {
             return true;
