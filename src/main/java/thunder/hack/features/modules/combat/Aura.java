@@ -33,7 +33,6 @@ import org.jetbrains.annotations.NotNull;
 import thunder.hack.ThunderHack;
 import thunder.hack.core.Managers;
 import thunder.hack.core.manager.client.ModuleManager;
-import thunder.hack.core.manager.player.PlayerManager;
 import thunder.hack.events.impl.EventSync;
 import thunder.hack.events.impl.PacketEvent;
 import thunder.hack.events.impl.PlayerUpdateEvent;
@@ -164,6 +163,31 @@ public class Aura extends Module {
     public Aura() {
         super("Aura", Category.COMBAT);
     }
+    private ElytraTarget getElytraTargetModule() {
+        if (!elytraTarget.getValue()) {
+            return null;
+        }
+        ElytraTarget mod = ModuleManager.getModule(ElytraTarget.class);
+        if (mod == null || !mod.isEnabled()) {
+            return null;
+        }
+        return mod;
+    }
+
+    private Vec3d getElytraPredictedPoint(LivingEntity livingTarget) {
+        if (livingTarget == null || mc.player == null || !mc.player.isFallFlying()) {
+            return null;
+        }
+        ElytraTarget mod = getElytraTargetModule();
+        if (mod == null) {
+            return null;
+        }
+        if (mod.predictedPoint != null) {
+            return mod.predictedPoint;
+        }
+        return mod.computePredictedPoint(livingTarget);
+    }
+
     private double getEffectiveAttackRange() {
         return Math.min(3.0, attackRange.getValue());
     }
@@ -215,7 +239,10 @@ public class Aura extends Module {
 
         Vec3d eyePos = mc.player.getEyePos();
         Vec3d aimDir = Vec3d.fromPolar(rotationPitch, rotationYaw).normalize();
-        Vec3d toCenter = target.getBoundingBox().getCenter().subtract(eyePos).normalize();
+        Vec3d aimTargetPos = (target instanceof LivingEntity le && mc.player.isFallFlying() && getElytraPredictedPoint(le) != null)
+                ? getElytraPredictedPoint(le)
+                : target.getBoundingBox().getCenter();
+        Vec3d toCenter = aimTargetPos.subtract(eyePos).normalize();
         double dot = aimDir.dotProduct(toCenter);
         return dot >= 0.94;
     }
@@ -404,6 +431,10 @@ public class Aura extends Module {
                 || pl.getOffHandStack().getItem() != Items.SHIELD
                 || ignoreShield.getValue()) {
             mc.interactionManager.attackEntity(mc.player, target);
+            ElytraTarget et = getElytraTargetModule();
+            if (et != null) {
+                et.notifyAttack(target);
+            }
             swingHand();
             long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
             aimDrift.markAttack(cdMs);
@@ -429,12 +460,17 @@ public class Aura extends Module {
 
         boolean blocking = preAttack();
         mc.interactionManager.attackEntity(mc.player, target);
+        ElytraTarget et = getElytraTargetModule();
+        if (et != null) {
+            et.notifyAttack(target);
+        }
         swingHand();
         long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
         aimDrift.markAttack(cdMs);
         hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
         postAttack(blocking);
     }
+
     private boolean preAttack() {
         boolean blocking = mc.player.isUsingItem() && mc.player.getActiveItem().getItem().getUseAction(mc.player.getActiveItem()) == UseAction.BLOCK;
         if (blocking && unpressShield.getValue()) {
@@ -469,7 +505,7 @@ public class Aura extends Module {
 
     public void handleKill() {
         if (target instanceof LivingEntity le && (le.getHealth() <= 0.0f || le.isDead())) {
-            Managers.NOTIFICATION.publicity("Aura", ClientSettings.isRu() ? "Цель успешно нейтрализована!" : "Target successfully neutralized!", 3, Notification.Type.SUCCESS);
+            Managers.NOTIFICATION.publicity("Aura", ClientSettings.isRu() ? "Успешно сломали щит игроку " : "Target successfully neutralized!", 3, Notification.Type.SUCCESS);
         }
     }
 
@@ -550,7 +586,6 @@ public class Aura extends Module {
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
     }
-
     public void calcRotations(boolean ready) {
         if (target == null || mc.player == null) {
             return;
@@ -559,8 +594,13 @@ public class Aura extends Module {
 
         Vec3d rawTargetVec;
         boolean inFront = isInFrontOf(target);
+        Vec3d elytraPoint = (target instanceof LivingEntity le && mc.player.isFallFlying())
+                ? getElytraPredictedPoint(le)
+                : null;
 
-        if (predict.getValue()) {
+        if (elytraPoint != null) {
+            rawTargetVec = elytraPoint;
+        } else if (predict.getValue()) {
             double dist = mc.player.distanceTo(target);
             float factor = (float) MathHelper.clamp(dist * 0.08f * predictMultiplier.getValue(), 0.5f, 8.0f);
             Vec3d vel = target.getVelocity();
@@ -825,6 +865,7 @@ public class Aura extends Module {
             ModuleManager.rotations.resetAuraSync();
         }
     }
+
     public float getSquaredRotateDistance() {
         float aimDst = Math.min(15.0f, aimRange.getValue());
         float dst = Math.max(getRange(), aimDst);
@@ -972,6 +1013,7 @@ public class Aura extends Module {
             return true;
         }
         if (entity instanceof PlayerEntity player) {
+                    if (entity instanceof PlayerEntity player) {
             if (ModuleManager.antiBot.isEnabled() && AntiBot.bots.contains(entity)) {
                 return true;
             }
