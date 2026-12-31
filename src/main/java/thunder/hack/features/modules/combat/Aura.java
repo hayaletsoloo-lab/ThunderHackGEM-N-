@@ -166,7 +166,7 @@ public class Aura extends Module {
         if (!elytraTarget.getValue()) {
             return null;
         }
-        ElytraTarget mod = ModuleManager.getModule(ElytraTarget.class);
+        ElytraTarget mod = ModuleManager.elytraTarget;
         if (mod == null || !mod.isEnabled()) {
             return null;
         }
@@ -643,7 +643,7 @@ public class Aura extends Module {
             );
         }
 
-        float[] aim = InteractionUtility.getAngle(targetVec);
+        float[] aim = InteractionUtility.calculateAngle(targetVec);
         float targetYaw = aim[0];
         float targetPitch = aim[1];
 
@@ -901,7 +901,7 @@ public class Aura extends Module {
             return target.getPos().add(MathUtility.random(-0.15, 0.15), lenghtY, MathUtility.random(-0.15, 0.15));
         }
         if (!Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue())) {
-            float[] rotation1 = InteractionUtility.getAngle(target.getPos().add(0.0, target.getEyeHeight(target.getPose()) / 2.0f, 0.0));
+            float[] rotation1 = InteractionUtility.calculateAngle(target.getPos().add(0.0, target.getEyeHeight(target.getPose()) / 2.0f, 0.0));
             if (PlayerUtility.squaredDistanceFromEyes(target.getPos().add(0.0, target.getEyeHeight(target.getPose()) / 2.0f, 0.0)) <= getEffectiveAttackRange() * getEffectiveAttackRange()
                     && Managers.PLAYER.checkRtx(rotation1[0], rotation1[1], getRange(), 0.0f, rayTrace.getValue())) {
                 rotationPoint = new Vec3d(MathUtility.random(-0.1f, 0.1f), target.getEyeHeight(target.getPose()) / MathUtility.random(1.8f, 2.5f), MathUtility.random(-0.1f, 0.1f));
@@ -912,7 +912,7 @@ public class Aura extends Module {
                         for (float y1 = 0.05f; y1 <= target.getBoundingBox().getLengthY(); y1 += 0.15f) {
                             Vec3d v1 = new Vec3d(target.getX() + x1, target.getY() + y1, target.getZ() + z1);
                             if (PlayerUtility.squaredDistanceFromEyes(v1) > getEffectiveAttackRange() * getEffectiveAttackRange()) continue;
-                            float[] rotation = InteractionUtility.getAngle(v1);
+                            float[] rotation = InteractionUtility.calculateAngle(v1);
                             if (Managers.PLAYER.checkRtx(rotation[0], rotation[1], getRange(), 0.0f, rayTrace.getValue())) {
                                 rotationPoint = new Vec3d(x1, y1, z1);
                                 break;
