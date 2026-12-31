@@ -260,7 +260,7 @@ public class Aura extends Module {
         }
 
         if (mc.player.isFallFlying()) {
-            return mc.player.getVelocity().y <= 0.05;
+            return true;
         }
 
         boolean fallingCrit = !mc.player.isOnGround() && mc.player.fallDistance > 0.0f;
@@ -414,6 +414,7 @@ public class Aura extends Module {
                 || (rotationMode.is(Mode.Interact) && (interactTicks.getValue() <= 1
                 || mc.world.getBlockCollisions(mc.player, mc.player.getBoundingBox().expand(-0.25, 0.0, -0.25).offset(0.0, 1.0, 0.0)).iterator().hasNext()));
     }
+
     private boolean shouldDoCrit() {
         if (mc.player == null || !smartCrit.getValue().isEnabled()) return false;
         if (mc.player.isOnGround() && !mc.player.isFallFlying()) return false;
@@ -447,26 +448,22 @@ public class Aura extends Module {
 
         applyCritTapSprintReset();
         applyVisibleSlotAndCritPrep(weaponSlot);
-        MovementUtility.releaseWasdForHit();
+        MovementUtility.releaseWasdForHit(20L);
 
         boolean blocking = preAttack();
         boolean attacked = false;
-        try {
-            if (!(target instanceof PlayerEntity pl)
-                    || !pl.isUsingItem()
-                    || pl.getOffHandStack().getItem() != Items.SHIELD
-                    || ignoreShield.getValue()) {
-                mc.interactionManager.attackEntity(mc.player, target);
-                swingHand();
-                long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
-                aimDrift.markAttack(cdMs);
-                hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-                attacked = true;
-            }
-            postAttack(blocking);
-        } finally {
-            MovementUtility.restoreWasdAfterHit();
+        if (!(target instanceof PlayerEntity pl)
+                || !pl.isUsingItem()
+                || pl.getOffHandStack().getItem() != Items.SHIELD
+                || ignoreShield.getValue()) {
+            mc.interactionManager.attackEntity(mc.player, target);
+            swingHand();
+            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+            aimDrift.markAttack(cdMs);
+            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+            attacked = true;
         }
+        postAttack(blocking);
 
         return attacked;
     }
@@ -482,21 +479,16 @@ public class Aura extends Module {
         int targetSlot = getPreferredAttackSlot();
         applyCritTapSprintReset();
         applyVisibleSlotAndCritPrep(targetSlot);
-        MovementUtility.releaseWasdForHit();
+        MovementUtility.releaseWasdForHit(20L);
 
         boolean blocking = preAttack();
-        try {
-            mc.interactionManager.attackEntity(mc.player, target);
-            swingHand();
-            long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
-            aimDrift.markAttack(cdMs);
-            hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
-            postAttack(blocking);
-        } finally {
-            MovementUtility.restoreWasdAfterHit();
-        }
+        mc.interactionManager.attackEntity(mc.player, target);
+        swingHand();
+        long cdMs = Math.max(50L, (long) (getAttackCooldownProgressPerTick() * attackCooldown.getValue() * 50.0f));
+        aimDrift.markAttack(cdMs);
+        hitTicks = Math.max(1, Math.min(getHitTicks(), 10));
+        postAttack(blocking);
     }
-
     private boolean preAttack() {
         boolean blocking = mc.player.isUsingItem() && mc.player.getActiveItem().getItem().getUseAction(mc.player.getActiveItem()) == UseAction.BLOCK;
         if (blocking && unpressShield.getValue()) {
@@ -640,7 +632,7 @@ public class Aura extends Module {
         float driftSpread = inFront ? 0.25f : 0.65f;
         Vec3d targetVec = aimDrift.update(target, driftSpread, 0.06f, rawTargetVec);
 
-        if (target instanceof LivingEntity livingTarget && !mc.player.isFallFlying()) {
+        if (target instanceof LivingEntity livingTarget) {
             boolean playerGliding = mc.player.isFallFlying();
             boolean targetGliding = livingTarget.isFallFlying();
             boolean chaseActive = elytra.getValue() && playerGliding && targetGliding;
@@ -749,8 +741,11 @@ public class Aura extends Module {
 
         return forward.dotProduct(toPlayer) > 0.35;
     }
+
     @EventHandler
     public void onUpdate(PlayerUpdateEvent e) {
+        MovementUtility.tickWasdSuppression();
+
         if (critController.shouldBlockDoubleJumpFlight() && mc.player != null) {
             critController.shouldBlockDoubleJumpFlight();
         }
