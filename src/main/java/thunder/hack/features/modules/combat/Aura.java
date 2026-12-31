@@ -138,8 +138,7 @@ public class Aura extends Module {
     public final Setting<Boolean> ignoreTeam = new Setting<>("IgnoreTeam", false).addToGroup(targets);
     public final Setting<Boolean> ignoreCreative = new Setting<>("IgnoreCreative", true).addToGroup(targets);
     public final Setting<Boolean> ignoreNaked = new Setting<>("IgnoreNaked", false).addToGroup(targets);
-    public final Setting<Boolean> ignoreShield = new Setting<>("AttackShieldingEntities", true).addToGroup(targets);
-
+    public final Setting<Boolean> ignoreShield = new Setting<>("AttackShieldingEntities", true).addToGroup(targets);[span_3](start_span)[span_3](end_span)
     public static Entity target;
     public float rotationYaw;
     public float rotationPitch;
@@ -163,6 +162,7 @@ public class Aura extends Module {
     public Aura() {
         super("Aura", Category.COMBAT);
     }
+
     private ElytraTarget getElytraTargetModule() {
         if (!elytraTarget.getValue()) {
             return null;
@@ -185,7 +185,7 @@ public class Aura extends Module {
         if (mod.predictedPoint != null) {
             return mod.predictedPoint;
         }
-        return mod.computePredictedPoint(livingTarget);
+        return livingTarget.getBoundingBox().getCenter();
     }
 
     private double getEffectiveAttackRange() {
@@ -245,9 +245,7 @@ public class Aura extends Module {
         Vec3d toCenter = aimTargetPos.subtract(eyePos).normalize();
         double dot = aimDir.dotProduct(toCenter);
         return dot >= 0.94;
-    }
-
-    private boolean canLeaveFireworkForAttack() {
+       private boolean canLeaveFireworkForAttack() {
         ElytraHelper helper = ElytraHelper.getInstance();
         return helper != null && helper.canSwitchFromFirework();
     }
@@ -585,8 +583,7 @@ public class Aura extends Module {
 
     public float getAttackCooldown() {
         return MathHelper.clamp(((float) ((ILivingEntity) mc.player).getLastAttackedTicks() + attackBaseTime.getValue()) / getAttackCooldownProgressPerTick(), 0.0F, 1.0F);
-    }
-    public void calcRotations(boolean ready) {
+           public void calcRotations(boolean ready) {
         if (target == null || mc.player == null) {
             return;
         }
@@ -645,7 +642,7 @@ public class Aura extends Module {
             );
         }
 
-        float[] aim = PlayerManager.calcAngle(targetVec);
+        float[] aim = InteractionUtility.getAngle(targetVec);
         float targetYaw = aim[0];
         float targetPitch = aim[1];
 
@@ -864,9 +861,7 @@ public class Aura extends Module {
         if (ModuleManager.rotations != null) {
             ModuleManager.rotations.resetAuraSync();
         }
-    }
-
-    public float getSquaredRotateDistance() {
+        public float getSquaredRotateDistance() {
         float aimDst = Math.min(15.0f, aimRange.getValue());
         float dst = Math.max(getRange(), aimDst);
         return dst * dst;
@@ -907,7 +902,7 @@ public class Aura extends Module {
             return target.getPos().add(MathUtility.random(-0.15, 0.15), lenghtY, MathUtility.random(-0.15, 0.15));
         }
         if (!Managers.PLAYER.checkRtx(rotationYaw, rotationPitch, getRange(), getWallRange(), rayTrace.getValue())) {
-            float[] rotation1 = PlayerManager.calcAngle(target.getPos().add(0.0, target.getEyeHeight(target.getPose()) / 2.0f, 0.0));
+            float[] rotation1 = InteractionUtility.getAngle(target.getPos().add(0.0, target.getEyeHeight(target.getPose()) / 2.0f, 0.0));
             if (PlayerUtility.squaredDistanceFromEyes(target.getPos().add(0.0, target.getEyeHeight(target.getPose()) / 2.0f, 0.0)) <= getEffectiveAttackRange() * getEffectiveAttackRange()
                     && Managers.PLAYER.checkRtx(rotation1[0], rotation1[1], getRange(), 0.0f, rayTrace.getValue())) {
                 rotationPoint = new Vec3d(MathUtility.random(-0.1f, 0.1f), target.getEyeHeight(target.getPose()) / MathUtility.random(1.8f, 2.5f), MathUtility.random(-0.1f, 0.1f));
@@ -918,7 +913,7 @@ public class Aura extends Module {
                         for (float y1 = 0.05f; y1 <= target.getBoundingBox().getLengthY(); y1 += 0.15f) {
                             Vec3d v1 = new Vec3d(target.getX() + x1, target.getY() + y1, target.getZ() + z1);
                             if (PlayerUtility.squaredDistanceFromEyes(v1) > getEffectiveAttackRange() * getEffectiveAttackRange()) continue;
-                            float[] rotation = PlayerManager.calcAngle(v1);
+                            float[] rotation = InteractionUtility.getAngle(v1);
                             if (Managers.PLAYER.checkRtx(rotation[0], rotation[1], getRange(), 0.0f, rayTrace.getValue())) {
                                 rotationPoint = new Vec3d(x1, y1, z1);
                                 break;
@@ -993,7 +988,7 @@ public class Aura extends Module {
         };
     }
 
-        private boolean skipEntity(Entity entity) {
+    private boolean skipEntity(Entity entity) {
         if (isBullet(entity)) {
             return false;
         }
@@ -1041,6 +1036,7 @@ public class Aura extends Module {
                 && PlayerUtility.squaredDistanceFromEyes(entity.getPos()) < getSquaredRotateDistance()
                 && Projectiles.getValue();
     }
+
     private boolean skipNotSelected(Entity entity) {
         if (entity instanceof SlimeEntity && !Slimes.getValue()) {
             return true;
