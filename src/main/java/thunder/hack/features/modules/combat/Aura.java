@@ -1024,6 +1024,8 @@ public class Aura extends Module {
                 return true;
             }
             if (player.getArmor() == 0 && ignoreNaked.getValue()) {
+            }
+                        if (player.getArmor() == 0 && ignoreNaked.getValue()) {
                 return true;
             }
             if (player.isInvisible() && ignoreInvisible.getValue()) {
