@@ -1,15 +1,20 @@
 package thunder.hack.gui.clickui;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.math.RotationAxis;
 import org.jetbrains.annotations.NotNull;
 import org.lwjgl.glfw.GLFW;
 import thunder.hack.core.Managers;
+import thunder.hack.core.manager.client.ModuleManager;
 import thunder.hack.features.cmd.Command;
 import thunder.hack.features.hud.impl.TargetHud;
 import thunder.hack.features.modules.Module;
+import thunder.hack.features.modules.client.ClickGui;
 import thunder.hack.features.modules.client.HudEditor;
 import thunder.hack.gui.clickui.impl.*;
 import thunder.hack.gui.font.FontRenderers;
@@ -17,10 +22,12 @@ import thunder.hack.gui.misc.DialogScreen;
 import thunder.hack.setting.Setting;
 import thunder.hack.setting.impl.*;
 import thunder.hack.utility.render.Render2DEngine;
+import thunder.hack.utility.render.Render3DEngine;
 import thunder.hack.utility.render.TextureStorage;
 import thunder.hack.utility.render.animation.AnimationUtility;
+import thunder.hack.utility.render.animation.GearAnimation;
 
-import java.awt.Color;
+import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -37,6 +44,8 @@ public class ModuleButton extends AbstractButton {
     float category_animation = 0f;
     int ticksOpened;
 
+    private final GearAnimation gearAnimation = new GearAnimation();
+
     private boolean binding = false;
     private boolean holdbind = false;
 
@@ -45,6 +54,7 @@ public class ModuleButton extends AbstractButton {
         elements = new ArrayList<>();
 
         for (Setting setting : module.getSettings()) {
+
             if (setting.getValue() instanceof Boolean && !setting.getName().equals("Enabled") && !setting.getName().equals("Drawn")) {
                 elements.add(new BooleanElement(setting));
             } else if (setting.getValue() instanceof ColorSetting) {
@@ -84,17 +94,45 @@ public class ModuleButton extends AbstractButton {
 
         prevHovered = hovered;
 
-        float leftPad = Math.max(6f, Math.min(10f, width * 0.07f));
-        float ix = x + leftPad;
-        float iy = y + height / 2f - 3.5f;
+        float ix = x + 5;
+        float iy = y + height / 2f - 3f;
 
         offsetY = AnimationUtility.fast(offsetY, target_offset, 20f);
 
         float offsetY = 0;
 
         if (isOpen()) {
-            Render2DEngine.drawRect(context.getMatrices(), x + 2, y + height, width - 4, (float) getElementsHeight(), new Color(15, 13, 22, 195));
-            Render2DEngine.drawRect(context.getMatrices(), x + 2, y + height, 2f, (float) getElementsHeight(), Render2DEngine.applyOpacity(HudEditor.getColor(0), 0.8f));
+            Render2DEngine.drawGuiBase(context.getMatrices(), x + 4, y + 2f, width - 8, height + (float) getElementsHeight(), 1f, 0);
+            Render2DEngine.addWindow(context.getMatrices(), new Render2DEngine.Rectangle(x + 1, y + height - 2, width + x - 2, (float) (height + y + 1f + getElementsHeight())));
+
+            if (mc.player != null && ModuleManager.clickGui.gear.getValue().isEnabled()) {
+                Render2DEngine.addWindow(context.getMatrices(), new Render2DEngine.Rectangle(x, y + height + 1, (width) + x + 6, (float) ((height) + y + 1f + getElementsHeight())));
+                float px = x + 4 + (width - 8) / 2f;
+                float py = y + 12f + (height + (float) getElementsHeight()) / 2f;
+                int gScale = ModuleManager.clickGui.gearScale.getValue();
+                context.getMatrices().push();
+                context.getMatrices().translate(px, py, 0.0F);
+                context.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees(gearAnimation.getValue()));
+                context.getMatrices().translate(-px, -py, 0.0F);
+                RenderSystem.setShaderTexture(0, TextureStorage.Gear);
+                RenderSystem.enableBlend();
+                RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
+                Render2DEngine.renderGradientTexture(context.getMatrices(), px - gScale / 2f, py - gScale / 2f, gScale, gScale, 0, 0, gScale, gScale, gScale, gScale,
+                        Render2DEngine.injectAlpha(HudEditor.getColor(270).darker(), 110),
+                        Render2DEngine.injectAlpha(HudEditor.getColor(0).darker(), 110),
+                        Render2DEngine.injectAlpha(HudEditor.getColor(180).darker(), 110),
+                        Render2DEngine.injectAlpha(HudEditor.getColor(90).darker(), 110));
+                RenderSystem.disableBlend();
+                context.getMatrices().translate(px, py, 0.0F);
+                context.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees((float) Render2DEngine.interpolate(mc.player.age - 1, mc.player.age, Render3DEngine.getTickDelta()) * -4f));
+                context.getMatrices().translate(-px, -py, 0.0F);
+                context.getMatrices().pop();
+                Render2DEngine.popWindow();
+            }
+
+            if (Render2DEngine.isHovered(mouseX, mouseY, x + 4, y + height - 12f, width - 8, height + (float) getElementsHeight())) {
+                Render2DEngine.drawBlurredShadow(context.getMatrices(), mouseX - 10, mouseY - 10, 20, 20, 40, HudEditor.getColor(270));
+            }
 
             for (AbstractElement element : elements) {
                 if (!element.isVisible())
@@ -108,6 +146,7 @@ public class ModuleButton extends AbstractButton {
 
                 if (element instanceof ColorPickerElement picker)
                     element.setHeight(picker.getHeight());
+
                 else if (element instanceof SliderElement)
                     element.setHeight(18);
 
@@ -127,66 +166,66 @@ public class ModuleButton extends AbstractButton {
                     e.render(context, mouseX, mouseY, delta);
             });
             context.getMatrices().pop();
+
+            Render2DEngine.drawBlurredShadow(context.getMatrices(), x + 3, y + height, width - 6, 3, 13, HudEditor.getColor(1));
+            if (!module.isEnabled())
+                Render2DEngine.draw2DGradientRect(context.getMatrices(), x + 4, y + height - 1f, x + 3f + width - 7f, 3f + y + height, Render2DEngine.applyOpacity(HudEditor.getColor(0), 0), HudEditor.getColor(0), Render2DEngine.applyOpacity(HudEditor.getColor(90), 0), HudEditor.getColor(90));
+            Render2DEngine.popWindow();
+        } else {
+            if (hovered) {
+                Render2DEngine.addWindow(context.getMatrices(), x + 1, y, x + width - 2, y + height, 1.);
+                Render2DEngine.drawBlurredShadow(context.getMatrices(), mouseX - 10, mouseY - 10, 20, 20, 35, HudEditor.getColor(270));
+                Render2DEngine.popWindow();
+            }
         }
 
         category_animation = fast(category_animation, offsetY, 20);
 
-        Color rowBg = module.isEnabled()
-                ? new Color(68, 52, 92, 185)
-                : (hovered ? new Color(40, 35, 54, 170) : new Color(28, 24, 38, 120));
+        if (animation < 0.05)
+            Render2DEngine.drawRect(context.getMatrices(), x + 4f, y + 1f, width - 8, height - 2, Render2DEngine.applyOpacity(HudEditor.plateColor.getValue().getColorObject().darker(), 0.15f));
+        else {
 
-        Render2DEngine.drawRect(context.getMatrices(), x, y, width, height, rowBg);
-
-        if (module.isEnabled()) {
-            Color accent = HudEditor.getColor(0);
-            Render2DEngine.drawRect(context.getMatrices(), x, y, 2f, height, Render2DEngine.applyOpacity(accent, 0.9f));
+            switch (ModuleManager.clickGui.gradientMode.getValue()) {
+                case both -> {
+                    Render2DEngine.draw2DGradientRect(context.getMatrices(), x + 4, y + 1f, x + 4 + width - 8, y + 1f + height - 2,
+                            Render2DEngine.applyOpacity(HudEditor.getColor(270), animation * 2f),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(0), animation * 2f),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(180), animation),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(90), animation));
+                }
+                case UpsideDown -> {
+                    Render2DEngine.draw2DGradientRect(context.getMatrices(), x + 4, y + 1f, x + 4 + width - 8, y + 1f + height - 2,
+                            Render2DEngine.applyOpacity(HudEditor.getColor(270), animation * 2f),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(0), animation * 2f),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(270), animation),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(0), animation));
+                }
+                case LeftToRight -> {
+                    Render2DEngine.draw2DGradientRect(context.getMatrices(), x + 4, y + 1f, x + 4 + width - 8, y + 1f + height - 2,
+                            Render2DEngine.applyOpacity(HudEditor.getColor(270), animation * 2f),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(270), animation * 2f),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(0), animation),
+                            Render2DEngine.applyOpacity(HudEditor.getColor(0), animation));
+                }
+            }
         }
 
-        int labelColor = module.isEnabled()
-                ? new Color(252, 250, 255).getRGB()
-                : (hovered ? new Color(218, 214, 230).getRGB() : new Color(156, 152, 170).getRGB());
+        if (!module.getBind().getBind().equalsIgnoreCase("none") && !binding)
+            FontRenderers.sf_medium_modules.drawString(context.getMatrices(), getSbind(), x + width - 11 - FontRenderers.sf_medium_modules.getStringWidth(getSbind()), y + 6, module.isEnabled() ? HudEditor.textColor2.getValue().getColor() : HudEditor.textColor.getValue().getColor());
 
-        if (!module.getBind().getBind().equalsIgnoreCase("none") && !binding) {
-            String bindText = getSbind();
-            float bindW = FontRenderers.sf_medium_modules.getStringWidth(bindText);
-            FontRenderers.sf_medium_modules.drawString(
-                    context.getMatrices(),
-                    bindText,
-                    x + width - 6f - bindW,
-                    iy + 1.5f,
-                    new Color(160, 155, 175, 210).getRGB()
-            );
-        }
-
-        if (binding) {
-            FontRenderers.sf_medium_modules.drawString(
-                    context.getMatrices(),
-                    holdbind ? (Formatting.GRAY + "Toggle / " + Formatting.RESET + "Hold") : (Formatting.RESET + "Toggle " + Formatting.GRAY + "/ Hold"),
-                    x + width - 8 - FontRenderers.sf_medium_modules.getStringWidth("Toggle/Hold"),
-                    iy + 1.5f,
-                    Render2DEngine.applyOpacity(Color.WHITE.getRGB(), animation2)
-            );
-        }
+        if (binding)
+            FontRenderers.sf_medium_modules.drawString(context.getMatrices(), holdbind ? (Formatting.GRAY + "Toggle / " + Formatting.RESET + "Hold") : (Formatting.RESET + "Toggle " + Formatting.GRAY + "/ Hold"), x + width - 11 - FontRenderers.sf_medium_modules.getStringWidth("Toggle/Hold"), iy + 2, Render2DEngine.applyOpacity(Color.WHITE.getRGB(), animation2));
 
         if (hovered && InputUtil.isKeyPressed(mc.getWindow().getHandle(), InputUtil.GLFW_KEY_LEFT_SHIFT)) {
-            FontRenderers.sf_medium_modules.drawString(
-                    context.getMatrices(),
-                    "Drawn " + (module.isDrawn() ? Formatting.GREEN + "TRUE" : Formatting.RED + "FALSE"),
-                    ix,
-                    iy + 1.5f,
-                    labelColor
-            );
+            FontRenderers.sf_medium_modules.drawString(context.getMatrices(), "Drawn " + (module.isDrawn() ? Formatting.GREEN + "TRUE" : Formatting.RED + "FALSE"), ix + 1f, iy + 2, module.isEnabled() ? HudEditor.textColor2.getValue().getColor() : HudEditor.textColor.getValue().getColor());
         } else {
-            if (binding) {
-                FontRenderers.sf_medium_modules.drawString(
-                        context.getMatrices(),
-                        "PressKey",
-                        ix,
-                        iy + 1.5f,
-                        Render2DEngine.applyOpacity(labelColor, animation2)
-                );
-            } else {
-                FontRenderers.sf_medium_modules.drawString(context.getMatrices(), module.getName(), ix, iy + 1.5f, labelColor);
+            if (binding)
+                FontRenderers.sf_medium_modules.drawString(context.getMatrices(), "PressKey", ix, iy + 2, module.isEnabled() ? Render2DEngine.applyOpacity(HudEditor.textColor2.getValue().getColor(), animation2) : Render2DEngine.applyOpacity(HudEditor.textColor.getValue().getColor(), animation2));
+            else {
+                if (ModuleManager.clickGui.textSide.getValue() == ClickGui.TextSide.Left)
+                    FontRenderers.sf_medium_modules.drawString(context.getMatrices(), module.getName(), ix + 2, iy + 2, module.isEnabled() ? HudEditor.textColor2.getValue().getColor() : HudEditor.textColor.getValue().getColor());
+                else
+                    FontRenderers.sf_medium_modules.drawCenteredString(context.getMatrices(), module.getName(), ix + getWidth() / 2 - 4, iy + 2, module.isEnabled() ? HudEditor.textColor2.getValue().getColor() : HudEditor.textColor.getValue().getColor());
             }
         }
     }
@@ -337,6 +376,7 @@ public class ModuleButton extends AbstractButton {
 
     public void tick() {
         if (isOpen()) {
+            gearAnimation.tick();
             ticksOpened++;
         } else {
             ticksOpened = 0;
